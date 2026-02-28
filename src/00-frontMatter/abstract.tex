@@ -1,0 +1,44 @@
+%
+% Halaman Abstract
+%
+% @author  Andreas Febrian
+% @version 2.2.0
+% @edit by Ichlasul Affan
+%
+
+\chapter*{ABSTRACT}
+\singlespacing
+
+\noindent \begin{tabular}{l l p{11.0cm}}
+	\ifx\blank\npmDua
+		Name&: & \penulisSatu \\
+		Study Program&: & \studyProgramSatu \\
+	\else
+		Writer 1 / Study Program&: & \penulisSatu~/ \studyProgramSatu\\
+		Writer 2 / Study Program&: & \penulisDua~/ \studyProgramDua\\
+	\fi
+	\ifx\blank\npmTiga\else
+		Writer 3 / Study Program&: & \penulisTiga~/ \studyProgramTiga\\
+	\fi
+	Title&: & \judulInggris \\
+	Counselor&: & \pembimbingSatu \\
+	\ifx\blank\pembimbingDua
+	\else
+		\ &\ & \pembimbingDua \\
+	\fi
+	\ifx\blank\pembimbingTiga
+	\else
+		\ &\ & \pembimbingTiga \\
+	\fi
+\end{tabular} \\
+
+\vspace*{0.5cm}
+
+\noindent PRICES-IDE is a Software Product Line (SPL) development framework that facilitates the creation of variative applications through code generation mechanisms. Although this approach accelerates the development of functional features, the excessive focus on functional aspects often leads to the neglect of Non-Functional Requirements (NFR) fulfillment, particularly regarding performance and scalability in the generated monolithic applications. The absence of infrastructure-level optimization strategies in the current deployment mechanism exacerbates this issue, rendering applications vulnerable to significant performance degradation when facing increasing data volumes and user loads. This study aims to address this NFR fulfillment issue by implementing infrastructure-level performance optimization strategies, specifically through the integration of a reverse proxy caching mechanism using Nginx into the PRICES-IDE automated deployment workflow. This approach was chosen as a pragmatic solution to enhance system scalability and stability transparently without the need to modify the generated application code. The research methodology involved load testing experiments on two types of endpoints with distinct characteristics (CPU-bound and I/O-bound) using nine variations of data payload sizes (from 10 to 32,000 records). The experimental results show that caching implementation provides significant performance improvements, with a speedup factor reaching over 4,700x on computation-heavy endpoints. A key finding of this study is that the primary contribution of caching under large data loads lies not only in speed but in ensuring Quality of Service (QoS) and system stability, where performance variability was successfully suppressed to below 5\% (Coefficient of Variation) under peak load conditions. Empirical complexity analysis using the Power Law model confirmed that caching is capable of transforming the system's time complexity characteristics from linear or quadratic to constant ($O\left(1\right)$). This study concludes that automated caching integration is an effective solution for ensuring the scalability and performance predictability of monolithic SPL products that meet modern NFR standards. \\
+
+\vspace*{0.2cm}
+
+\noindent \textbf{Keywords:} \\ Software Product Line, PRICES-IDE, Cache, Reverse Proxy Caching, Nginx, Data Scalability, Performance Stability \\
+
+\setstretch{1.4}
+\newpage

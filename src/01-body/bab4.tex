@@ -1,0 +1,465 @@
+\chapter{\babEmpat}
+\label{bab:4}
+%-----------------------------------------------------------------------------%
+Bab ini mencakup rancangan lingkungan eksperimen yang digunakan untuk menguji hipotesis penelitian. Bab ini
+penting untuk memastikan eksperimen yang dilakukan valid dan dapat diulang.
+
+%-----------------------------------------------------------------------------%
+\section{Lingkungan Eksperimen}
+\label{sec:lingkunganEksperimen}
+%-----------------------------------------------------------------------------%
+
+Eksperimen dilakukan untuk memvalidasi efektivitas implementasi \textit{caching} pada \texttt{Nginx} sebagai 
+\textit{reverse proxy} dalam meningkatkan performa aplikasi yang di-\textit{deploy} melalui PRICES-IDE. Lingkungan 
+eksperimen dirancang untuk menyimulasikan kondisi produksi dengan beban pengguna yang realistis.
+
+%-----------------------------------------------------------------------------%
+\subsection{Infrastruktur}
+\label{subsec:infrastruktur}
+%-----------------------------------------------------------------------------%
+
+Infrastruktur eksperimen terdiri dari 4 \textit{Virtual Machine} (VM) yang di-\textit{deploy} pada \textit{Amazon Web Services} 
+(AWS) dengan spesifikasi dan konfigurasi sebagai berikut:
+
+\begin{enumerate}
+    \item \textbf{Spesifikasi VM}: Semua VM menggunakan tipe \textit{instance} \texttt{t3.small} dengan 2 vCPU dan 2 GB RAM.
+    \item \textbf{Region}: Semua VM ditempatkan di region Singapore AWS untuk konsistensi latensi jaringan.
+    \item \textbf{Sistem \textit{Database}}: PostgreSQL 12 digunakan sebagai \textit{database management system} pada semua VM.
+    \item \textbf{Web Server}: Nginx dikonfigurasi sebagai \textit{reverse proxy} pada semua VM.
+    \item \textbf{Konfigurasi VM}:
+    \begin{itemize}
+        \item \textbf{VM 1 (Tester)}: VM khusus untuk menjalankan \textit{load testing} menggunakan K6.
+        \item \textbf{VM 2 (\textit{No Cache})}: VM aplikasi tanpa konfigurasi \textit{caching} sebagai \textit{baseline}.
+        \item \textbf{VM 3 (\textit{Cache MISS})}: VM aplikasi dengan \textit{caching} yang selalu menghasilkan \texttt{MISS}.
+        \item \textbf{VM 4 (\textit{Cache HIT})}: VM aplikasi dengan \textit{caching} yang sudah di-\textit{warm up} untuk menghasilkan \texttt{HIT}.
+    \end{itemize}
+    \end{enumerate}
+
+Untuk memberikan gambaran yang lebih konkret mengenai topologi fisik dan alur komunikasi antar komponen, rancangan infrastruktur tersebut divisualisasikan pada Gambar \ref{fig:aws_diagram}. Diagram ini memperlihatkan empat \textit{instance} EC2 yang beroperasi dalam lingkungan \textit{cloud} yang sama. VM 1 bertindak sebagai \textit{Load Generator} yang mengirimkan permintaan HTTP ke tiga VM target lainnya (VM 2, VM 3, dan VM 4) secara independen sesuai skenario pengujian.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{assets/pics/AWS_diagram.png}
+    \caption{Diagram Arsitektur Eksperimen pada AWS Cloud}
+    \label{fig:aws_diagram}
+\end{figure}
+
+%-----------------------------------------------------------------------------%
+\subsection{Perangkat Lunak dan Tools}
+\label{subsec:perangkatLunakTools}
+%-----------------------------------------------------------------------------%
+
+Beberapa \textit{tools} dan \textit{software} yang digunakan dalam eksperimen ini adalah:
+
+\begin{enumerate}
+    \item \textbf{K6}\footnote{Dokumentasi K6: \url{https://k6.io/docs/}}: \textit{Load testing tool} yang digunakan untuk menyimulasikan beban pengguna dan mengumpulkan metrik performa.
+    \item \textbf{Python}: Digunakan pada skrip \textit{seed generation} (\texttt{gen\_income.py}) untuk mengisi \textit{database} dengan berbagai ukuran \textit{payload}.
+    \item \textbf{Bash Scripts}: Digunakan untuk otomatisasi proses \textit{testing}, termasuk \textit{reset database}, \textit{seeding}, \textit{cache clearing}, dan orkestrasi eksperimen.
+\end{enumerate}
+
+%-----------------------------------------------------------------------------%
+\section{Kendala dan Mitigasi Eksperimental}
+\label{sec:kendalaMitigasi}
+%-----------------------------------------------------------------------------%
+
+Selama pelaksanaan eksperimen, sejumlah kendala teknis dan metodologis diidentifikasi yang berpotensi memengaruhi validitas data. Bagian ini menguraikan tantangan tersebut beserta strategi mitigasi yang diterapkan untuk menjamin integritas hasil pengujian.
+
+\subsection{Variabilitas Latensi Jaringan}
+Pada tahap awal pra-eksperimen, \textit{load generator} dijalankan dari mesin lokal (laptop) menuju infrastruktur target di \textit{cloud}. Hasil observasi menunjukkan adanya fluktuasi waktu respons yang signifikan yang disebabkan oleh ketidakstabilan jaringan publik internet, bukan performa internal sistem yang diuji.
+\begin{enumerate}
+    \item \textbf{Masalah}: Variabel tak terkontrol berupa latensi jaringan antara ISP lokal dan \textit{region} AWS menyebabkan munculnya \textit{noise} pada data pengukuran.
+    \item \textbf{Mitigasi}: Memindahkan eksekusi \textit{load testing} ke dalam lingkungan \textit{cloud} yang sama. Sebuah VM terpisah (\textit{Load Generator}) diprovisikan di \textit{region} dan \textit{Availability Zone} yang sama dengan \textit{System Under Test}. Hal ini meminimalisir dampak latensi jaringan eksternal sehingga pengukuran murni merefleksikan performa aplikasi dan efisiensi \textit{cache}.
+\end{enumerate}
+
+\subsection{Isolasi State Infrastruktur Otomatis}
+Ditemukan kendala pada skrip \textit{deployment} berbasis Terraform yang membatasi kemampuan untuk menjalankan beberapa eksperimen secara paralel. Secara \textit{default}, Terraform menggunakan satu file \textit{state} lokal, yang menyebabkan upaya \textit{provisioning} VM baru justru menimpa (\textit{overwrite}) atau menghancurkan infrastruktur VM sebelumnya karena dianggap sebagai pembaruan konfigurasi pada \textit{resource} yang sama.
+\begin{enumerate}
+    \item \textbf{Masalah}: Ketidakmampuan melakukan \textit{provisioning} isolasi untuk beberapa skenario (No Cache, Miss, Hit) secara bersamaan menggunakan skrip baseline yang ada.
+    \item \textbf{Mitigasi}: Mengimplementasikan mekanisme \textit{Terraform Workspaces}. Skrip \texttt{create\_vm.sh} dimodifikasi untuk secara dinamis membuat dan memilih \textit{workspace} baru yang unik untuk setiap nama instans VM (misalnya: \texttt{workspace new "vm-no-cache"}). Pendekatan ini memastikan setiap VM memiliki file \textit{state} terpisah, memungkinkan koeksistensi multiple \textit{deployments} dalam satu akun AWS tanpa risiko saling menimpa.
+\end{enumerate}
+
+\subsection{Validitas Data dan Saturasi Sumber Daya}
+Dalam pengujian beban puncak, teridentifikasi risiko data menjadi tidak valid akibat kegagalan sistem (\textit{crash}) yang tersamarkan. Pada beberapa iterasi awal dengan beban ekstrem, VM target mengalami kondisi \textit{Out Of Memory} (OOM) atau \textit{timeout} massal. Kondisi ini dapat menghasilkan data yang bias, seperti waktu respons yang tercatat sangat rendah (karena \textit{early failure}) atau sangat tinggi yang tidak representatif.
+\begin{enumerate}
+    \item \textbf{Masalah}: Data hasil pengukuran menjadi tidak valid ("sah" secara statistik namun salah secara substansi) akibat saturasi sumber daya yang melampaui batas fisik VM.
+    \item \textbf{Mitigasi}: Penerapan metode \textit{Capacity Planning} menggunakan pendekatan pencarian biner (\textit{binary search}) untuk menentukan titik beban puncak yang aman sebelum sistem mengalami degradasi fatal. Selain itu, dilakukan \textit{cross validation} antara metrik aplikasi (APDEX) dan metrik sistem (CPU/Memory utilization) untuk memastikan bahwa data yang diambil berasal dari sistem yang masih beroperasi normal, bukan dari sistem yang sedang dalam kondisi \textit{panic} atau \textit{shutting down}.
+\end{enumerate}
+
+%-----------------------------------------------------------------------------%
+\section{Desain Eksperimen}
+\label{sec:desainEksperimen}
+%-----------------------------------------------------------------------------%
+
+Eksperimen dirancang untuk mengukur dampak \textit{caching} terhadap performa aplikasi dengan berbagai ukuran
+\textit{payload} dan \textit{load user}. Desain eksperimen mencakup beberapa komponen utama yang dijelaskan pada subbab berikut.
+
+%-----------------------------------------------------------------------------%
+\subsection{Skenario \textit{Testing}}
+\label{subsec:skenarioTesting}
+%-----------------------------------------------------------------------------%
+
+Eksperimen dilakukan pada tiga skenario VM yang berbeda:
+
+\begin{enumerate}
+    \item \textbf{Skenario \textit{No Cache}}: Aplikasi berjalan tanpa konfigurasi \textit{caching} pada \texttt{Nginx}. Skenario ini menjadi \textit{baseline} untuk perbandingan.
+    \item \textbf{Skenario \textit{Cache MISS}}: Setiap \textit{request} ditambahkan parameter \textit{query} unik yang dikenal sebagai \textit{cache buster} (dijelaskan lebih lanjut pada subbab \ref{subsec:alasanCacheBuster}) sehingga \textit{cache key} selalu berbeda dan menghasilkan \texttt{MISS}. Parameter yang digunakan adalah kombinasi \textit{timestamp} dan nilai \textit{random} (contoh: \texttt{?nocache=1730180000\_abc123}).
+    \item \textbf{Skenario \textit{Cache HIT}}: \textit{cache} di-\textit{warm up} dengan melakukan 3 kali \textit{request} ke setiap \textit{endpoint} sebelum \textit{testing} dimulai, sehingga mayoritas \textit{request} menghasilkan \texttt{HIT}.
+\end{enumerate}
+
+Ilustrasi alur interaksi antara \textit{Load Generator} (K6) dan \textit{System Under Test} (Nginx dan Aplikasi) untuk ketiga skenario tersebut diperlihatkan pada Gambar \ref{fig:sequence_diagram}. Diagram ini memvisualisasikan bagaimana \textit{request} ditangani berbeda tergantung pada konfigurasi \textit{cache} dan parameter URL yang dikirimkan.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.95\textwidth]{assets/pics/sequence_diagram.png}
+    \caption{\textit{Sequence Diagram} Alur Pengujian untuk Skenario \textit{No Cache}, \textit{Cache MISS}, dan \textit{Cache HIT}}
+    \label{fig:sequence_diagram}
+\end{figure}
+
+%-----------------------------------------------------------------------------%
+\subsection{Alasan Pendekatan \textit{Cache Buster}}
+\label{subsec:alasanCacheBuster}
+%-----------------------------------------------------------------------------%
+
+Dalam desain eksperimen, skenario \textit{Cache MISS} diukur dengan menggunakan pendekatan \textit{cache buster}. Pendekatan ini dilakukan dengan menambahkan parameter \textit{query} unik pada setiap \textit{request} untuk memastikan setiap \textit{request} dianggap baru oleh \texttt{Nginx} dan tidak akan pernah menemukan respons yang cocok di dalam \textit{cache}. Metode ini dipilih sebagai alternatif dari membersihkan \textit{cache} secara fisik sebelum setiap \textit{request} karena beberapa alasan:
+
+\begin{enumerate}
+    \item \textbf{Akurasi Pengukuran}: Membersihkan \textit{cache} secara fisik (\texttt{rm -rf /var/cache/nginx/*}) adalah operasi I/O yang dapat memakan waktu dan sumber daya, sehingga dapat mengganggu pengukuran performa yang akurat. Pendekatan \textit{cache buster} menghindari interferensi ini.
+    \item \textbf{Simulasi Realistis}: Dalam skenario dunia nyata, \textit{cache miss} terjadi ketika sebuah \textit{request} unik datang untuk pertama kalinya, bukan karena \textit{cache} sengaja dikosongkan. \textit{Cache buster} lebih akurat dalam menyimulasikan kondisi ini.
+    \item \textbf{Konsistensi Eksperimen}: Menggunakan \textit{cache buster} memastikan bahwa setiap \textit{request} dalam satu kali \textit{test run} untuk skenario \textit{miss} dijamin \textit{miss}, sehingga memberikan hasil yang konsisten dan dapat diandalkan untuk analisis perbandingan.
+    \item \textbf{Kontrol Deterministik}: Pendekatan ini memberikan kendali penuh kepada peneliti untuk membedakan kondisi \textit{Cold Cache} dan \textit{Warm Cache} secara eksplisit. Peneliti tidak perlu menunggu durasi TTL habis atau mengkhawatirkan \textit{window of staleness}, karena identitas \textit{request} yang unik menjamin status \textit{cache} yang dapat diprediksi (selalu \textit{MISS} untuk URL baru).
+\end{enumerate}
+
+Implementasi \textit{cache buster} dalam skrip K6 dilakukan dengan menambahkan parameter unik yang digenerasi dari kombinasi \textit{timestamp} dan nomor iterasi untuk memastikan keunikan bahkan dalam \textit{request} yang berjalan secara konkuren.
+
+%-----------------------------------------------------------------------------%
+\subsection{Aplikasi Studi Kasus: AMANAH}
+\label{subsec:aplikasiAmanah}
+%-----------------------------------------------------------------------------%
+
+Objek studi kasus yang digunakan dalam eksperimen ini adalah \textbf{AMANAH}, sebuah sistem informasi laporan keuangan untuk organisasi nirlaba yang dikembangkan menggunakan \textit{framework} PRICES-IDE. AMANAH dirancang untuk mematuhi standar akuntansi PSAK 45\footnote{Pernyataan Standar Akuntansi Keuangan (PSAK) No. 45 tentang Pelaporan Keuangan Organisasi Nirlaba, yang mengatur standar penyajian laporan bagi entitas yang tidak berorientasi laba.}, yang mencakup fitur pencatatan pemasukan, pengeluaran, serta penyajian laporan posisi keuangan dan arus kas secara otomatis.
+
+Sebagai produk SPL, AMANAH dibangun dari komposisi modul-modul fitur yang saling terintegrasi. Struktur modular ini memungkinkan pembuatan varian aplikasi yang disesuaikan dengan kebutuhan spesifik organisasi pengguna. Dalam konteks eksperimen ini, varian yang digunakan adalah varian lengkap yang mencakup seluruh fitur pelaporan keuangan.
+
+Dua fitur utama yang menjadi fokus pengujian adalah:
+\begin{enumerate}
+    \item \textbf{Modul Pemasukan (\textit{Income})}: Fitur ini berfungsi untuk mencatat transaksi pemasukan dana dan menyediakan antarmuka CRUD (\textit{Create, Read, Update, Delete}) untuk entitas \texttt{Income}.
+
+    Dalam penelitian ini, \textit{endpoint} yang diuji adalah \textbf{\texttt{/call/income/list}}.
+    \begin{itemize}
+        \item \textbf{Fungsi}: \textit{Endpoint} ini bertugas mengambil data transaksi dari tabel \texttt{income} di \textit{database} dan mengubahnya ke format \textit{hashmap} sebelum dikirim sebagai respons.
+        \item \textbf{Karakteristik Beban Kerja (\textit{I/O-bound})}: Beban utama terletak pada transfer data dalam jumlah besar dari \textit{database} ke aplikasi. Ukuran \textit{payload} respons berbanding lurus dengan jumlah \textit{records} di \textit{database}. Karakteristik ini menjadikannya representasi ideal untuk mengukur dampak \textit{caching} pada operasi yang didominasi oleh latensi pengambilan data (\textit{I/O-bound}).
+    \end{itemize}
+
+    \item \textbf{Modul Laporan Otomatis (\textit{Automatic Report})}: Fitur ini merupakan inti dari kecerdasan bisnis AMANAH yang bertugas mengagregasi data pemasukan dan pengeluaran untuk menyajikan laporan keuangan standar secara \textit{real-time}.
+
+    \begin{figure}[htbp]
+        \centering
+        \includegraphics[width=0.8\textwidth]{assets/pics/gl-report.png}
+        \caption{Tampilan Antarmuka Laporan Keuangan pada AMANAH (Sumber: \cite{samuel2023})}
+        \label{fig:amanah_ui}
+    \end{figure}
+
+    \textit{Endpoint} yang diuji adalah \textbf{\texttt{/call/automatic-report-twolevel/list}}.
+    \begin{itemize}
+        \item \textbf{Fungsi}: \textit{Endpoint} ini melakukan serangkaian operasi agregasi dan transformasi data yang kompleks. Berdasarkan kode implementasinya, sistem menggabungkan data pemasukan dan pengeluaran, melakukan kalkulasi aritmatika, kemudian menyusunnya menjadi format laporan standar.
+        \item \textbf{Karakteristik Beban Kerja (\textit{CPU-bound})}: Proses pembuatan laporan menggunakan metode \textit{derived balance} yang menghitung ulang saldo akun secara dinamis (\textit{on-the-fly}) dengan mengiterasi dan menjumlahkan seluruh entri jurnal. Proses ini melibatkan banyak kalkulasi dan manipulasi data di memori aplikasi, sehingga beban utamanya ada pada CPU. \textit{Endpoint} ini dipilih untuk mengukur efektivitas \textit{caching} dalam mengurangi beban komputasi yang mahal.
+    \end{itemize}
+\end{enumerate}
+
+Pemilihan kedua \textit{endpoint} ini didasarkan pada karakteristik beban kerja yang kontras, sebagaimana dijelaskan dalam Teori Karakteristik Beban Kerja (lihat bagian \ref{subsec:karakteristikBebanKerja}). \textit{Endpoint} \textbf{Income} mewakili kategori \textit{I/O-bound}, di mana latensi didominasi oleh waktu pengambilan data, sedangkan \textit{endpoint} \textbf{Automatic Report} mewakili kategori \textit{CPU-bound}, di mana latensi didominasi oleh kompleksitas komputasi. Pengujian pada kedua spektrum ini menjamin bahwa evaluasi efektivitas \textit{caching} mencakup skenario yang representatif untuk aplikasi \textit{web} pada umumnya.
+
+%-----------------------------------------------------------------------------%
+\subsection{Aplikasi Studi Kasus: Webshop}
+\label{subsec:aplikasiWebshop}
+%-----------------------------------------------------------------------------%
+
+Selain AMANAH, eksperimen juga dilakukan pada aplikasi \textbf{Webshop}, sebuah platform \textit{e-commerce} yang dibangun dengan arsitektur serupa. Penggunaan kasus studi tambahan ini bertujuan untuk memvalidasi apakah temuan pada AMANAH dapat digeneralisasi pada jenis aplikasi lain yang lebih umum.
+
+\textit{Endpoint} yang diuji adalah \textbf{\texttt{/call/category/list}}.
+\begin{itemize}
+    \item \textbf{Fungsi}: \textit{Endpoint} ini bertugas mengambil seluruh daftar kategori produk dari \textit{database}. Berdasarkan implementasinya, sistem mengambil semua data kategori dari repositori dan melakukan penyaringan duplikasi nama sederhana di memori sebelum melakukan transformasi data ke format JSON untuk dikirimkan ke klien.
+    \item \textbf{Karakteristik Beban Kerja (\textit{I/O-bound})}: Alur eksekusi \textit{endpoint} ini sangat efisien dan tidak melibatkan logika bisnis yang kompleks atau kalkulasi agregasi berat seperti pada kasus AMANAH. Operasi utama didominasi oleh pengambilan data dari \textit{database}, sehingga menjadikannya representasi murni dari beban kerja \textit{I/O-bound}.
+\end{itemize}
+
+%-----------------------------------------------------------------------------%
+
+
+%-----------------------------------------------------------------------------%
+\subsection{Variasi Ukuran \textit{Payload}}
+\label{subsec:variasiUkuranPayload}
+%-----------------------------------------------------------------------------%
+
+Untuk mengevaluasi performa \textit{caching} pada berbagai kondisi beban data, eksperimen dilakukan dengan sembilan
+variasi jumlah \textit{records} dalam tabel \texttt{income}.
+
+Pemilihan sembilan variasi ukuran \textit{payload} ini dilakukan berdasarkan metodologi pengujian skalabilitas yang bertujuan untuk mengamati perilaku sistem pada berbagai skala \textit{workload}. Pendekatan ini sejalan dengan praktik standar dalam \textit{scalability testing}, dengan "\textit{problem size}" (dalam hal ini, jumlah \textit{records}) yang ditingkatkan secara bertahap untuk mengukur dampaknya terhadap performa sistem \citep{chen2006stas, yang2021scalability}. Rentang dari 10 hingga 32.000 \textit{records} dengan peningkatan yang cenderung eksponensial dipilih secara spesifik untuk mencakup beberapa skenario:
+\begin{itemize}
+    \item \textbf{Beban Rendah (10 - 100 \textit{records})}: Menyimulasikan sistem baru atau sistem dengan volume data minimal. Pada tahap ini, perbedaan performa diperkirakan belum signifikan.
+    \item \textbf{Beban Menengah (500 - 4.000 \textit{records})}: Mewakili sistem dalam kondisi operasional normal. Manfaat \textit{caching} diharapkan mulai terlihat jelas pada rentang ini.
+    \item \textbf{Beban Tinggi (8.000 - 32.000 \textit{records})}: Dirancang untuk memberikan tekanan (\textit{stress test}) pada sistem dan mengidentifikasi titik ketika performa tanpa \textit{caching} mengalami degradasi yang signifikan, sekaligus menunjukkan efektivitas \textit{caching} dalam menghadapi \textit{workload} berat.
+\end{itemize}
+Dengan demikian, variasi ini memungkinkan analisis yang komprehensif mengenai dampak \textit{caching} pada performa aplikasi dalam berbagai skala beban data.
+
+Rincian kesembilan variasi ukuran \textit{payload} tersebut disajikan dalam Tabel \ref{tab:variasi_payload}.
+
+\begin{table}[h!]
+    \centering
+    \caption{Variasi Ukuran Payload untuk Eksperimen}
+    \label{tab:variasi_payload}
+    \begin{tabular}{|c|c|}
+        \hline
+        \textbf{No.} & \textbf{Jumlah Records} \\
+        \hline
+        1 & 10 \\
+        2 & 100 \\
+        3 & 500 \\
+        4 & 1.000 \\
+        5 & 2.000 \\
+        6 & 4.000 \\
+        7 & 8.000 \\
+        8 & 16.000 \\
+        9 & 32.000 \\
+        \hline
+    \end{tabular}
+\end{table}
+
+Data di-\textit{generate} menggunakan skrip Python (\texttt{gen\_income.py}), yang tersedia di repositori kode pada Lampiran \ref{appendix:repo}, dan di-\textit{seed} ke \textit{database} sebelum setiap
+sesi \textit{testing} untuk ukuran \textit{payload} tertentu.
+
+%-----------------------------------------------------------------------------%
+\subsection{Skenario \textit{Load Testing}}
+\label{subsec:skenarioLoadTesting}
+%-----------------------------------------------------------------------------%
+
+Untuk mendapatkan analisis performa yang komprehensif, eksperimen ini menggunakan dua skenario \textit{load testing} yang berbeda. Setiap skenario dirancang untuk menyimulasikan skenario penggunaan yang spesifik, yaitu \textit{stable load} dan \textit{peak load}.
+
+\begin{enumerate}
+    \item \textbf{Skenario 1: \textit{Stable Load} (5 VUs)} \\
+    Skenario ini dirancang untuk menyimulasikan beban pengguna pada kondisi operasional stabil. Skenario ini bertujuan untuk mengukur \textit{baseline} performa dan efektivitas \textit{caching} tanpa adanya tekanan berlebih pada server.
+
+    \begin{lstlisting}[language=JavaScript, caption=Konfigurasi Stages K6 untuk \textit{Stable Load}]
+// SKENARIO 1: STABLE LOAD (5 VUs)
+return [
+  { duration: '15s', target: 5 },  // Ramp-up to 5 VUs
+  { duration: '1m', target: 5 },   // Sustained at 5 VUs
+  { duration: '15s', target: 0 },  // Ramp-down
+];
+    \end{lstlisting}
+
+    \item \textbf{Skenario 2: \textit{Peak Load} (50 VUs)} \\
+    Skenario ini dirancang untuk menyimulasikan skenario beban puncak (\textit{peak traffic}) atau sebagai \textit{stress test}. Jumlah 50 VU ini ditentukan secara empiris melalui proses pengujian pendahuluan (\textit{preliminary testing}) dengan metode \textit{binary search}. Proses ini dilakukan untuk mengidentifikasi titik \textit{Maximum Sustainable Load}, yaitu beban konkurensi tertinggi yang dapat ditangani oleh spesifikasi \textit{instance} \texttt{t3.small} pada skenario \textit{No Cache} dan \textit{Cache MISS} sebelum sistem mengalami \textit{Resource Exhaustion} atau \textit{Out of Memory}. Angka ini dipilih untuk memastikan pengujian '\textit{Peak Load}' benar-benar mendorong sistem hingga mendekati batas saturasi fisiknya.
+
+    \begin{lstlisting}[language=JavaScript, caption=Konfigurasi \textit{Stages} K6 untuk \textit{Peak Load}]
+// SKENARIO 2: PEAK LOAD (50 VUs)
+return [
+  { duration: '30s', target: 20 }, // Ramp-up phase 1
+  { duration: '1m', target: 20 },  // Sustained phase 1
+  { duration: '30s', target: 50 }, // Ramp-up phase 2
+  { duration: '1m', target: 50 },  // Sustained phase 2
+  { duration: '30s', target: 0 },  // Ramp-down
+];
+    \end{lstlisting}
+\end{enumerate}
+
+Pelaksanaan pengujian pada kedua skenario ini bertujuan untuk membandingkan efektivitas \textit{caching} dalam kondisi beban stabil dan beban puncak. Hasil perbandingan tersebut akan memberikan gambaran menyeluruh tentang dampak optimisasi yang diterapkan.
+
+%-----------------------------------------------------------------------------%
+\subsection{Metrik yang Dikumpulkan}
+\label{subsec:metrikYangDikumpulkan}
+%-----------------------------------------------------------------------------%
+
+Setiap \textit{test run} mengumpulkan berbagai metrik performa untuk analisis:
+
+\begin{enumerate}
+    \item \textbf{Metrik Waktu Respons (\textit{Response Time Metrics})}:
+    \begin{itemize}
+        \item \textbf{Rata-rata (\textit{Avg})}: Memberikan gambaran umum performa sistem.
+        \item \textbf{Persentil (P90, P95, P99)}: Metrik ini sangat krusial dalam sistem untuk mengidentifikasi \textit{long-tail latency}. P99 menunjukkan bahwa 99\% pengguna mengalami waktu respons di bawah nilai tersebut. Fokus pada P95 dan P99 memastikan bahwa optimisasi tidak hanya menguntungkan rata-rata pengguna, tetapi juga menjamin pengalaman yang layak bagi pengguna dalam kondisi terburuk (\textit{worst-case scenario}).
+        \item \textbf{Minimum \& Maksimum}: Untuk melihat rentang variabilitas ekstrem dari sistem.
+    \end{itemize}
+
+    \item \textbf{APDEX (\textit{Application Performance Index})}:
+    Standar terbuka untuk mengukur kepuasan pengguna aplikasi. Skor APDEX (0-1) dihitung berdasarkan jumlah respons yang masuk dalam kategori:
+    \begin{itemize}
+        \item \textbf{\textit{Satisfied}}: Respons sangat cepat ($t < T$).
+        \item \textbf{\textit{Tolerating}}: Respons lambat namun masih dapat diterima ($T < t < 4T$).
+        \item \textbf{\textit{Frustrated}}: Respons sangat lambat atau gagal ($t > 4T$).
+    \end{itemize}
+    Metrik ini memberikan perspektif yang lebih \textit{user-centric} dibandingkan sekadar waktu respons mentah.
+
+    \item \textbf{Statistik \textit{Cache} (\textit{Cache Efficiency})}:
+    \begin{itemize}
+        \item \textbf{\textit{Hit Rate}}: Persentase permintaan yang berhasil dilayani oleh \textit{cache}.
+        \item \textbf{\textit{Speedup Factor}}: Rasio perbandingan kecepatan antara sistem tanpa \textit{cache} dan dengan \textit{cache} ($T_{no\_cache} / T_{cache\_hit}$). Metrik ini menguantifikasi seberapa besar akselerasi yang diberikan oleh lapisan \textit{caching}.
+    \end{itemize}
+
+    \item \textbf{Reliabilitas Sistem}:
+    \begin{itemize}
+        \item \textbf{\textit{Error Rate}}: Persentase permintaan yang gagal (status kode 5xx atau \textit{timeout}).
+        \item \textbf{\textit{Throughput}}: Jumlah permintaan yang berhasil dilayani per detik (RPS).
+    \end{itemize}
+\end{enumerate}
+
+%-----------------------------------------------------------------------------%
+\subsection{Prosedur Eksperimen}
+\label{subsec:prosedurEksperimen}
+%-----------------------------------------------------------------------------%
+
+Setiap \textit{test run} mengikuti prosedur yang terstandarisasi untuk memastikan konsistensi dan validitas hasil:
+
+\begin{enumerate}
+    \item \textbf{\textit{Reset Database}}: Menghapus semua data dari tabel \texttt{income} pada ketiga VM aplikasi.
+
+    \item \textbf{\textit{Seed Database}}: Mengisi tabel \texttt{income} dengan jumlah \textit{records} sesuai ukuran \textit{payload} yang sedang diuji.
+
+    \item \textbf{Waiting Period}: Menunggu 120 detik untuk memastikan aplikasi telah memuat ulang data dan siap menerima \textit{request}.
+
+    \item \textbf{\textit{Clear Nginx Cache}}: Membersihkan seluruh direktori \textit{cache} \texttt{Nginx} pada semua VM untuk memastikan kondisi awal yang bersih:
+    \begin{itemize}
+        \item \texttt{/var/cache/nginx/}
+        \item \texttt{/var/run/nginx-cache/}
+        \item \texttt{/tmp/nginx-cache/}
+    \end{itemize}
+
+    \item \textbf{Nginx Reload}: Melakukan \textit{reload} \texttt{Nginx} untuk memastikan konfigurasi bersih.
+
+    \item \textbf{\textit{Cache Warm-up}} (khusus untuk skenario \textit{Cache HIT}): Melakukan 3 kali \textit{request} ke \textit{endpoint} yang akan diuji untuk mengisi \textit{cache}.
+
+    \item \textbf{Load Testing}: Menjalankan skrip K6 (\texttt{test\_apdex.js}) dengan konfigurasi \textit{stages} yang telah ditentukan. Untuk skenario \textit{Cache MISS}, setiap \textit{request} secara otomatis menambahkan parameter \textit{cache buster} unik.
+
+    \item \textbf{Waiting Period}: Menunggu 10 detik antar \textit{runs} untuk memastikan sistem stabil.
+\end{enumerate}
+
+%-----------------------------------------------------------------------------%
+\subsection{Repetisi dan Otomatisasi}
+\label{subsec:repetisiOtomatisasi}
+%-----------------------------------------------------------------------------%
+
+Untuk memastikan reliabilitas hasil, setiap kombinasi \textit{endpoint} dan ukuran \textit{payload} diuji sebanyak 10 kali (\textit{runs}):
+
+\begin{itemize}
+    \item Total \textit{runs} per ukuran \textit{payload}: 10 \textit{runs} $\times$ 2 \textit{endpoints} = 20 \textit{test runs}
+    \item Durasi estimasi per ukuran \textit{payload}: $\sim$70 menit (20 \textit{runs} $\times$ 3,5 menit)
+    \item Total durasi estimasi untuk sembilan ukuran \textit{payload}: $\sim$10,5 jam (9 \textit{sizes} $\times$ 70 menit)
+\end{itemize}
+
+Otomatisasi eksperimen dilakukan menggunakan beberapa skrip Bash:
+
+\begin{enumerate}
+    \item \texttt{run\_full\_experiment.sh}: Orkestrator utama yang menjalankan seluruh eksperimen.
+    \item \texttt{automated\_test\_pipeline.sh}: Mengelola \textit{reset}, \textit{seed}, dan \textit{test} untuk satu ukuran \textit{payload}.
+    \item \texttt{run\_multiple\_tests.sh}: Menjalankan N \textit{runs} untuk satu ukuran \textit{payload}.
+    \item \texttt{test\_apdex.js}: Skrip K6 untuk \textit{load testing}.
+\end{enumerate}
+
+Eksperimen dijalankan menggunakan \texttt{nohup} untuk memungkinkan proses \textit{long-running} berjalan di \textit{background}.
+
+%-----------------------------------------------------------------------------%
+\subsection{Eksekusi Skenario Pengujian}
+\label{subsec:eksekusiSkenarioPengujian}
+%-----------------------------------------------------------------------------%
+
+Setiap skenario pengujian dieksekusi oleh skrip orkestrasi menggunakan perintah \texttt{k6 run}. Konfigurasi spesifik untuk setiap \textit{test run}, seperti ukuran \textit{payload} dan \textit{endpoint} yang dituju, dikontrol melalui \textit{environment variables}. Pemilihan antara skenario \textit{Stable Load} dan \textit{Peak Load} dilakukan dengan melakukan \textit{uncomment} pada \textit{hardcode} yang relevan di skrip \texttt{test\_apdex.js} sebelum eksekusi.
+
+Berikut adalah contoh pemanggilan perintah K6 yang digunakan oleh skrip otomatisasi:
+\begin{lstlisting}[language=bash, caption=Contoh Perintah Eksekusi K6, label={lst:k6_command_example}]
+k6 run \
+  --env PAYLOAD_SIZE=1000 \
+  --env ENDPOINT='/call/income/list' \
+  --env TEST_RUN_ID='run_1_payload_1000' \
+  test_apdex.js
+\end{lstlisting}
+
+Penjelasan parameter yang digunakan dalam Kode \ref{lst:k6_command_example}:
+\begin{itemize}
+    \item \texttt{PAYLOAD\_SIZE}: Menentukan jumlah data yang diuji (misalnya, 1000 \textit{records}).
+    \item \texttt{ENDPOINT}: Menargetkan \textit{endpoint} spesifik, seperti \texttt{/call/income/list}.
+    \item \texttt{TEST\_RUN\_ID}: Memberikan identifikasi unik untuk setiap eksekusi, yang digunakan untuk pelabelan hasil.
+\end{itemize}
+
+Pendekatan ini memungkinkan otomatisasi penuh dari ratusan kombinasi pengujian sambil tetap memberikan fleksibilitas untuk mengontrol setiap variabel eksperimen secara terpisah.
+
+%-----------------------------------------------------------------------------%
+\subsection{Konfigurasi \textit{Cache}}
+\label{subsec:konfigurasiCache}
+%-----------------------------------------------------------------------------%
+
+Konfigurasi \textit{caching} pada \texttt{Nginx} mencakup parameter-parameter berikut:
+
+\begin{lstlisting}[caption=Contoh Konfigurasi Nginx Cache]
+# Global cache path configuration (http block)
+proxy_cache_path /var/cache/nginx levels=1:2
+                 keys_zone=my_cache:10m
+                 max_size=1g inactive=60m;
+
+# Server block configuration
+proxy_cache my_cache;
+proxy_cache_valid 200 10m;
+proxy_cache_methods GET HEAD;
+proxy_cache_key "$scheme$request_method$host$request_uri";
+\end{lstlisting}
+
+\begin{table}[h!]
+    \centering
+    \caption{Skenario \textit{Load Testing} (\textit{Stable} vs \textit{Peak Load})}
+    \label{tab:load_scenarios}
+    \begin{tabular}{@{}llcc@{}}
+        \toprule
+        \textbf{Skenario} & \textbf{Stage} & \textbf{Durasi} & \textbf{Target VUs} \\
+        \midrule
+        \multirow{3}{*}{\textbf{\textit{Stable Load}}}
+        & Ramp-up   & 15s & 5 \\
+        & Sustained & 1m  & 5 \\
+        & Ramp-down & 15s & 0 \\
+        \midrule
+        \multirow{5}{*}{\textbf{\textit{Peak Load}}}
+        & Ramp-up 1   & 30s & 20 \\
+        & Sustained 1 & 1m  & 20 \\
+        & Ramp-up 2   & 30s & 50 \\
+        & Sustained 2 & 1m  & 50 \\
+        & Ramp-down   & 30s & 0 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+Parameter \texttt{proxy\_cache\_key} menggunakan \textit{request URI} lengkap termasuk \textit{query parameters}, sehingga
+setiap URL dengan \textit{query parameter} yang berbeda akan menghasilkan \textit{cache key} yang unik. Hal ini
+dimanfaatkan untuk skenario \textit{Cache MISS} dengan menambahkan parameter \textit{cache buster}.
+
+Untuk skenario \textit{Cache MISS}, setiap \textit{request} dalam K6 menambahkan parameter \textit{query} unik:
+
+\begin{lstlisting}[language=JavaScript, caption=Implementasi \textit{Cache Buster} di K6]
+const cacheBuster = `${Date.now()}_${Math.random().toString(36).substring(7)}`;
+const cacheMissUrl = `${API_CACHE_MISS}?nocache=${cacheBuster}`;
+\end{lstlisting}
+
+Kombinasi \textit{timestamp} dan nilai \textit{random} memastikan setiap \textit{request} memiliki URL unik, sehingga
+\texttt{Nginx} tidak menemukan \textit{cache} yang cocok dan selalu mengambil data dari \textit{backend}.
+
+Direktori \textit{cache} dibersihkan sebelum setiap \textit{run} untuk memastikan konsistensi kondisi awal pada
+semua skenario, dan khusus untuk skenario \textit{Cache HIT} dilakukan proses \textit{warm-up} terlebih dahulu.
+
+%-----------------------------------------------------------------------------%
+\subsection{Penjaminan Konsistensi Data}
+\label{subsec:penjaminanKonsistensiData}
+%-----------------------------------------------------------------------------%
+
+Beberapa langkah diambil untuk memastikan konsistensi data dan validitas eksperimen:
+
+\begin{enumerate}
+    \item \textbf{Isolasi Beban Kerja (\textit{Workload Isolation})}:
+    Seluruh VM menggunakan spesifikasi \textit{hardware} yang identik (AWS \texttt{t3.small}). Selain itu, eksperimen dijalankan secara sekuensial (tidak paralel) untuk mencegah \textit{noise} atau perebutan sumber daya pada infrastruktur pengujian.
+
+    \item \textbf{Pembersihan Lingkungan Deterministik}:
+    Sebelum setiap pengambilan data (\textit{test run}), dilakukan prosedur pembersihan yang ketat:
+    \begin{itemize}
+        \item \textbf{\textit{Database Reset}}: Tabel target dikosongkan dan diisi ulang (\textit{re-seed}) dengan data yang persis sama. Ini menjamin bahwa indeks basis data dan fragmentasi disk berada dalam kondisi yang terkontrol.
+        \item \textbf{\textit{Cache Purge}}: Direktori cache fisik (\texttt{/var/cache/nginx}) dihapus total. Hal ini mencegah adanya "sisa" data dari eksperimen sebelumnya yang dapat membiaskan hasil pengukuran \textit{Cache MISS}.
+    \end{itemize}
+
+    \item \textbf{Stabilisasi Sistem (\textit{Warm-up \& Cool-down})}:
+    \begin{itemize}
+        \item \textbf{Pasca-Seeding (120 detik)}: Setelah data dimasukkan ke \textit{database}, sistem didiamkan selama 2 menit. Waktu ini memberikan kesempatan bagi mesin basis data (PostgreSQL) untuk menyelesaikan \textit{background writing}, sehingga performa saat pengukuran tidak terganggu oleh tugas pemeliharaan internal \textit{database}.
+        \item \textbf{Antar-Run (10 detik)}: Jeda waktu diberikan di antara eksekusi skrip pengujian untuk membiarkan sistem operasi melepas koneksi TCP yang berada dalam status \texttt{TIME\_WAIT}, mencegah kehabisan \textit{file descriptors} atau \textit{ephemeral ports}.
+    \end{itemize}
+\end{enumerate}

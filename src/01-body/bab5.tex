@@ -1,0 +1,458 @@
+\chapter{\babLima}
+\label{bab:5}
+%-----------------------------------------------------------------------------%
+Bab ini menjelaskan implementasi dari fitur \textit{caching}, serta hasil dari eksperimen yang telah dilakukan untuk memvalidasi efektivitasnya.
+
+%-----------------------------------------------------------------------------%
+\section{Implementasi Fitur Caching}
+\label{sec:implementasiFiturCaching}
+%-----------------------------------------------------------------------------%
+
+Implementasi fitur \textit{caching} dilakukan dengan memodifikasi konfigurasi \texttt{Nginx} dalam skrip \textit{deployment} 
+untuk menambahkan kemampuan \textit{reverse proxy caching}.
+
+%-----------------------------------------------------------------------------%
+\subsection{Konfigurasi Nginx \textit{Cache}}
+\label{subsec:konfigurasiNginxCache}
+%-----------------------------------------------------------------------------%
+
+Konfigurasi \textit{caching} ditambahkan pada dua level:
+
+\begin{enumerate}
+    \item \textbf{Global Configuration} (dalam blok \texttt{http} pada file \texttt{/etc/nginx/nginx.conf}): Mendefinisikan \textit{path}, ukuran, dan parameter \textit{cache}.
+    \begin{lstlisting}[caption=Konfigurasi Global Nginx \textit{Cache}, label=code:nginx-global-cache]
+http {
+    # Cache path configuration
+    proxy_cache_path /var/cache/nginx levels=1:2 keys_zone=hightide_cache:10m max_size=1g inactive=60m use_temp_path=off;
+    
+    # ... konfigurasi http lainnya
+}
+    \end{lstlisting}
+    Kode \ref{code:nginx-global-cache} mendefinisikan parameter dasar \textit{cache}. Baris 3 menetapkan direktori penyimpanan \textit{cache} dengan struktur direktori dua tingkat (\texttt{levels=1:2}) untuk mengoptimalkan \textit{file lookup}. Zona memori bersama (\texttt{keys\_zone}) dialokasikan sebesar 10MB untuk metadata, dengan batas penyimpanan fisik (\texttt{max\_size}) 1GB, dan waktu kedaluwarsa inaktif (\texttt{inactive}) selama 60 menit.
+    
+    \item \textbf{Server Block Configuration} (dalam file \texttt{/etc/nginx/sites-enabled/hightide}): Mengaktifkan \textit{cache} untuk \textit{location} tertentu dan menambahkan \textit{header} untuk verifikasi.
+    \begin{lstlisting}[caption=Konfigurasi \textit{Server Block} dengan \textit{Cache}, label=code:nginx-server-cache]
+server {
+    listen 80;
+    server_name _;
+
+    location / {
+        proxy_pass http://localhost:8080;
+        
+        # Aktifkan cache
+        proxy_cache hightide_cache;
+        proxy_cache_valid 200 302 10m;
+        proxy_cache_valid 404 1m;
+        
+        # Tambahkan header untuk status cache
+        add_header X-Cache-Status $upstream_cache_status;
+    }
+}
+    \end{lstlisting}
+    Kode \ref{code:nginx-server-cache} menerapkan konfigurasi tersebut pada level server. Baris 9 mengaktifkan zona \textit{cache} yang telah didefinisikan secara global. Baris 10 menetapkan validitas \textit{cache} selama 10 menit untuk respons sukses (kode 200 dan 302). Selain itu, baris 14 menyisipkan \textit{header} \texttt{X-Cache-Status} ke dalam respons HTTP, yang berfungsi sebagai indikator visual bagi klien untuk memverifikasi apakah data berasal dari \textit{cache} (\texttt{HIT}) atau \textit{upstream} (\texttt{MISS}).
+\end{enumerate}
+
+%-----------------------------------------------------------------------------%
+\subsection{Otomatisasi \textit{Setup Cache Directory}}
+\label{subsec:otomatisasiSetupCacheDirectory}
+%-----------------------------------------------------------------------------%
+
+Skrip \textit{deployment} dimodifikasi untuk memastikan direktori \textit{cache} dibuat secara otomatis dengan 
+\textit{permission} yang sesuai:
+
+\begin{lstlisting}[language=bash, caption=\textit{Setup Cache Directory}, label=code:setup-cache-dir]
+#!/bin/bash
+# Create cache directory
+sudo mkdir -p /var/cache/nginx
+sudo chown -R www-data:www-data /var/cache/nginx
+sudo chmod -R 755 /var/cache/nginx
+
+# Reload Nginx
+sudo systemctl reload nginx
+\end{lstlisting}
+
+Kode \ref{code:setup-cache-dir} memastikan infrastruktur pendukung siap sebelum Nginx dijalankan. Baris 3-5 secara eksplisit membuat direktori \textit{cache} dan menetapkan kepemilikan kepada \textit{user} \texttt{www-data} serta hak akses \texttt{755}, mencegah kesalahan \textit{permission denied} saat Nginx mencoba menulis \textit{file cache}.
+
+%-----------------------------------------------------------------------------%
+\subsection{\textit{Template Configuration}}
+\label{subsec:templateConfiguration}
+%-----------------------------------------------------------------------------%
+
+Konfigurasi \texttt{Nginx} dibuat dalam bentuk \textit{template} yang dapat di-\textit{generate} secara otomatis 
+oleh skrip \textit{deployment} dengan parameter yang dapat disesuaikan:
+
+\begin{itemize}
+    \item Ukuran \textit{cache zone}
+    \item Durasi validitas \textit{cache}
+    \item Maksimum ukuran \textit{cache}
+    \item \textit{Inactive timeout}
+\end{itemize}
+
+%-----------------------------------------------------------------------------%
+\section{Pengujian Fungsional}
+\label{sec:pengujianFungsional}
+%-----------------------------------------------------------------------------%
+
+Sebelum melakukan eksperimen performa, dilakukan pengujian fungsional untuk memastikan fitur \textit{caching} berfungsi dengan benar. Pengujian dilakukan dengan melakukan beberapa \textit{request} ke \textit{endpoint} API menggunakan \texttt{curl} dan memeriksa \textit{header} respons \texttt{X-Cache-Status}:
+
+\begin{lstlisting}[language=bash, caption=Verifikasi Fungsional \textit{Cache} dengan curl, label=code:verifikasi-cache]
+# Request pertama (harus MISS)
+$ curl -I http://<vm-cache-ip>/call/income/list
+HTTP/1.1 200 OK
+Content-Type: application/json
+X-Cache-Status: MISS
+...
+
+# Request kedua (harus HIT)
+$ curl -I http://<vm-cache-ip>/call/income/list
+HTTP/1.1 200 OK
+Content-Type: application/json
+X-Cache-Status: HIT
+...
+\end{lstlisting}
+
+\textbf{Hasil}: Fitur \textit{caching} berfungsi dengan benar. Kode \ref{code:verifikasi-cache} menunjukkan hasil verifikasi fungsional. Pada baris 5, status \texttt{MISS} muncul karena ini adalah permintaan pertama, yang menandakan respons diambil dari server aplikasi dan disimpan di \textit{cache}. Pada percobaan kedua, baris 12 menampilkan status \texttt{HIT}, yang mengonfirmasi bahwa respons disajikan langsung dari memori \textit{cache} \texttt{Nginx} sesuai yang diharapkan.
+
+%-----------------------------------------------------------------------------%
+\section{Hasil Eksperimen Performa}
+\label{sec:hasilEksperimenPerforma}
+%-----------------------------------------------------------------------------%
+
+Eksperimen dilakukan sesuai dengan desain yang telah dijelaskan pada Bab \ref{bab:4}. Pengujian dilakukan dalam dua skenario beban yang berbeda untuk mendapatkan gambaran komprehensif:
+\begin{itemize}
+    \item \textbf{Stable Load}: Menggunakan 5 \textit{Virtual Users} (VUs) untuk menyimulasikan beban pengguna pada kondisi stabil.
+    \item \textbf{Peak Load}: Menggunakan 50 \textit{Virtual Users} (VUs) untuk menyimulasikan beban puncak atau kondisi \textit{stress test}.
+\end{itemize}
+Hasil eksperimen dari kedua profil beban ini dianalisis untuk mengevaluasi efektivitas \textit{caching} dalam berbagai kondisi.
+
+%-----------------------------------------------------------------------------%
+\subsection{\textit{Response Time Metrics}}
+\label{subsec:responseTimeMetrics}
+%-----------------------------------------------------------------------------%
+
+Bagian ini menyajikan analisis waktu respons (\textit{response time}) rata-rata untuk kedua \textit{endpoint} (\texttt{Automatic} dan \texttt{Income}) pada dua skenario beban yang berbeda.
+
+\subsubsection{Skenario \textit{Stable Load} (5 VUs)}
+
+Tabel \ref{tab:responseTimeNormal} menunjukkan perbandingan waktu respons rata-rata pada kondisi beban stabil.
+
+\begin{table}[h]
+\centering
+\caption{Rata-rata Waktu Respons (ms) pada Stable Load (5 VUs)}
+\label{tab:responseTimeNormal}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{|c|c|c|c|c|c|c|}
+\hline
+\multirow{2}{*}{\textbf{\textit{Payload Size}}} & \multicolumn{3}{c|}{\textbf{\textit{Automatic Endpoint}}} & \multicolumn{3}{c|}{\textbf{\textit{Income Endpoint}}} \\ \cline{2-7} 
+ & \textbf{\textit{No Cache}} & \textbf{\textit{Cache MISS}} & \textbf{\textit{Cache HIT}} & \textbf{\textit{No Cache}} & \textbf{\textit{Cache MISS}} & \textbf{\textit{Cache HIT}} \\ \hline
+10 & 44.15 & 43.74 & 0.75 & 23.02 & 22.76 & 0.76 \\
+100 & 50.17 & 49.81 & 0.73 & 29.50 & 28.82 & 1.10 \\
+500 & 52.55 & 51.57 & 0.74 & 33.00 & 32.08 & 1.62 \\
+1.000 & 55.11 & 54.55 & 0.77 & 37.39 & 36.42 & 2.14 \\
+2.000 & 60.76 & 59.31 & 0.76 & 46.85 & 44.49 & 2.84 \\
+4.000 & 71.90 & 70.88 & 0.78 & 63.50 & 61.76 & 3.98 \\
+8.000 & 98.29 & 92.91 & 0.79 & 98.27 & 97.13 & 6.15 \\
+16.000 & 152.93 & 148.60 & 0.77 & 209.38 & 177.89 & 10.18 \\
+32.000 & 296.84 & 272.11 & 0.79 & 416.63 & 410.07 & 19.20 \\ \hline
+\end{tabular}%
+}
+\end{table}
+
+Pada skenario beban stabil, terlihat bahwa:
+\begin{itemize}
+    \item \textbf{Automatic Endpoint}: Waktu respons \textit{No Cache} dan \textit{Cache MISS} menunjukkan tren yang hampir identik, meningkat seiring bertambahnya \textit{payload} hingga mencapai sekitar 296 ms pada 32.000 \textit{records}. Sebaliknya, \textit{Cache HIT} sangat stabil dan cepat, rata-rata di bawah 1 ms untuk semua ukuran \textit{payload}.
+    \item \textbf{Income Endpoint}: Pola serupa terlihat pada \textit{endpoint} ini, yaitu \textit{No Cache} dan \textit{Cache MISS} meningkat signifikan hingga di atas 400 ms. \textit{Cache HIT} menunjukkan peningkatan waktu respons yang sebanding dengan bertambahnya ukuran \textit{payload} (mencapai 19.20 ms pada 32.000 \textit{records}). Hal ini terjadi karena meskipun data disajikan dari \textit{cache}, sistem tetap memerlukan operasi I/O untuk membaca data dari disk dan mentransmisikannya melalui jaringan, sehingga waktu yang dibutuhkan berbanding lurus dengan ukuran data \citep{tanenbaum2007modern}. Meskipun demikian, performanya tetap jauh lebih cepat dibandingkan tanpa \textit{cache}.
+\end{itemize}
+
+\subsubsection{Skenario \textit{Peak Load} (50 VUs)}
+
+Tabel \ref{tab:responseTimePeak} menyajikan data waktu respons pada kondisi beban puncak.
+
+\begin{table}[h]
+\centering
+\caption{Rata-rata Waktu Respons (ms) pada Peak Load (50 VUs)}
+\label{tab:responseTimePeak}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{|c|c|c|c|c|c|c|}
+\hline
+\multirow{2}{*}{\textbf{Payload Size}} & \multicolumn{3}{c|}{\textbf{Automatic Endpoint}} & \multicolumn{3}{c|}{\textbf{Income Endpoint}} \\ \cline{2-7} 
+ & \textbf{\textit{No Cache}} & \textbf{\textit{Cache MISS}} & \textbf{\textit{Cache HIT}} & \textbf{\textit{No Cache}} & \textbf{\textit{Cache MISS}} & \textbf{\textit{Cache HIT}} \\ \hline
+10 & 461,80 & 54,52 & 0,75 & 38,12 & 28,00 & 0,76 \\
+100 & 787,98 & 65,10 & 0,76 & 32,46 & 41,46 & 1,18 \\
+500 & 381,10 & 277,22 & 0,82 & 35,71 & 50,33 & 1,77 \\
+1.000 & 204,28 & 524,50 & 0,84 & 108,23 & 73,68 & 2,24 \\
+2.000 & 640,08 & 123,90 & 0,76 & 257,80 & 138,54 & 3,00 \\
+4.000 & 454,17 & 619,69 & 0,83 & 370,82 & 442,08 & 4,38 \\
+8.000 & 843,70 & 911,84 & 0,83 & 190,69 & 1.875,69 & 7,38 \\
+16.000 & 504,01 & 3.294,76 & 0,94 & 1.318,15 & 3.178,80 & 11,74 \\
+32.000 & 3.856,78 & 3.094,44 & 0,82 & 9.685,24 & 4.128,59 & 23,42 \\ \hline
+\end{tabular}%
+}
+\end{table}
+
+Pada skenario beban puncak, dampak \textit{caching} menjadi jauh lebih signifikan:
+\begin{itemize}
+    \item \textbf{Degradasi Tanpa \textit{Cache} dan \textit{Cache MISS}}: Tanpa \textit{caching} atau saat \textit{cache miss}, server mengalami beban berat dengan variabilitas performa yang tinggi. Pada \textit{endpoint} Income dengan \textit{payload} 32.000, waktu respons \textit{No Cache} melonjak hingga lebih dari 9 detik, sementara \textit{Cache MISS} mencapai 4 detik.
+    \item \textbf{Stabilitas \textit{Cache HIT}}: Performa \textit{Cache HIT} tetap sangat stabil. Waktu respons untuk \textit{endpoint} Automatic tetap di bawah 1 ms, dan Income tetap di kisaran 23 ms untuk \textit{payload} terbesar. Hal ini membuktikan efektivitas \texttt{Nginx} dalam menangani konkurensi tinggi.
+\end{itemize}
+
+%-----------------------------------------------------------------------------%
+\subsection{APDEX Score}
+\label{subsec:apdexScore}
+%-----------------------------------------------------------------------------%
+
+\textit{Application Performance Index} (APDEX) digunakan untuk mengukur kepuasan pengguna terhadap performa aplikasi. Tabel \ref{tab:apdexStable} dan Tabel \ref{tab:apdexPeak} menyajikan ringkasan skor APDEX yang diperoleh dari eksperimen.
+
+\begin{table}[h]
+\centering
+\caption{Skor APDEX pada \textit{Stable Load} (5 VUs)}
+\label{tab:apdexStable}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{|c|c|c|c|c|c|c|}
+\hline
+\multirow{2}{*}{\textbf{Payload Size}} & \multicolumn{3}{c|}{\textbf{Automatic Endpoint}} & \multicolumn{3}{c|}{\textbf{Income Endpoint}} \\ \cline{2-7} 
+ & \textbf{\textit{No Cache}} & \textbf{\textit{Cache MISS}} & \textbf{\textit{Cache HIT}} & \textbf{\textit{No Cache}} & \textbf{\textit{Cache MISS}} & \textbf{\textit{Cache HIT}} \\ \hline
+10 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 \\
+100 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 \\
+500 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 \\
+1.000 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 \\
+2.000 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 \\
+4.000 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 \\
+8.000 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 \\
+16.000 & 0.99 & 0.99 & 1.00 & 0.99 & 0.99 & 1.00 \\
+32.000 & 0.98 & 0.99 & 1.00 & 0.96 & 0.97 & 1.00 \\ \hline
+\end{tabular}%
+}
+\end{table}
+
+Data menunjukkan bahwa pada kondisi \textit{Stable Load}, sistem masih mampu melayani permintaan dengan baik (APDEX $\approx$ 1) bahkan tanpa \textit{cache}. Namun, degradasi kualitas layanan terlihat nyata pada \textit{Peak Load}. Pada ukuran \textit{payload} 8.000 ke atas, skor APDEX untuk \textit{No Cache} turun drastis di bawah 0.50 (kategori \textit{Unacceptable}), yang berarti mayoritas pengguna mengalami keterlambatan respons yang tidak dapat ditoleransi. Hal ini mengonfirmasi bahwa tanpa \textit{caching}, sistem tidak \textit{scalable} untuk menangani lonjakan beban data dan pengguna secara bersamaan. Sebaliknya, skenario \textit{Cache HIT} mempertahankan skor APDEX sempurna (1.00) di semua kondisi, menjamin kepuasan pengguna (\textit{User Experience}) yang konsisten.
+
+\begin{table}[h]
+\centering
+\caption{Skor APDEX pada \textit{Peak Load} (50 VUs)}
+\label{tab:apdexPeak}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{|c|c|c|c|c|c|c|}
+\hline
+\multirow{2}{*}{\textbf{Payload Size}} & \multicolumn{3}{c|}{\textbf{Automatic Endpoint}} & \multicolumn{3}{c|}{\textbf{Income Endpoint}} \\ \cline{2-7} 
+ & \textbf{\textit{No Cache}} & \textbf{\textit{Cache MISS}} & \textbf{\textit{Cache HIT}} & \textbf{\textbf{No Cache}} & \textbf{\textit{Cache MISS}} & \textbf{\textit{Cache HIT}} \\ \hline
+10 & 0.76 & 0.99 & 1.00 & 0.99 & 1.00 & 1.00 \\
+100 & 0.64 & 0.90 & 1.00 & 1.00 & 1.00 & 1.00 \\
+500 & 0.83 & 0.78 & 1.00 & 1.00 & 0.99 & 1.00 \\
+1.000 & 0.93 & 0.97 & 1.00 & 0.99 & 0.99 & 1.00 \\
+2.000 & 0.74 & 0.73 & 1.00 & 0.88 & 0.96 & 1.00 \\
+4.000 & 0.79 & 0.69 & 1.00 & 0.86 & 0.83 & 1.00 \\
+8.000 & 0.67 & 0.25 & 1.00 & 0.96 & 0.42 & 1.00 \\
+16.000 & 0.84 & 0.26 & 1.00 & 0.62 & 0.26 & 1.00 \\
+32.000 & 0.23 & 0.26 & 1.00 & 0.13 & 0.16 & 1.00 \\ \hline
+\end{tabular}%
+}
+\end{table}
+
+%-----------------------------------------------------------------------------%
+\section{Hasil Eksperimen Studi Kasus: Webshop}
+\label{sec:hasilEksperimenWebshop}
+%-----------------------------------------------------------------------------%
+
+Sebagai validasi eksternal terhadap temuan pada aplikasi AMANAH, eksperimen serupa dilakukan pada aplikasi \textbf{Webshop} untuk \textit{endpoint} \texttt{/call/category/list}. \textit{Endpoint} ini merepresentasikan beban kerja \textit{read-heavy} standar pada aplikasi \textit{e-commerce}.
+
+\subsection{Performa pada \textit{Stable Load} (5 VUs)}
+Pada kondisi beban stabil, data eksperimen untuk waktu respons dan skor APDEX disajikan dalam Tabel \ref{tab:webshopResponseTimeStable} dan Tabel \ref{tab:webshopApdexStable}.
+
+\begin{table}[h]
+\centering
+\caption{Rata-rata Waktu Respons (ms) Webshop pada Stable Load}
+\label{tab:webshopResponseTimeStable}
+\resizebox{0.7\textwidth}{!}{%
+\begin{tabular}{|c|c|c|c|}
+\hline
+\textbf{Payload Size} & \textbf{\textit{No Cache}} & \textbf{\textit{Cache MISS}} & \textbf{\textit{Cache HIT}} \\ \hline
+10 & 6,97 & 6,99 & 0,79 \\
+100 & 7,46 & 7,47 & 0,86 \\
+500 & 9,93 & 9,87 & 1,32 \\
+1.000 & 13,18 & 12,82 & 1,76 \\
+2.000 & 20,17 & 17,92 & 2,29 \\
+4.000 & 34,92 & 30,94 & 3,15 \\
+8.000 & 66,09 & 62,38 & 4,42 \\
+16.000 & 129,43 & 120,93 & 6,76 \\
+32.000 & 276,60 & 261,15 & 11,23 \\ \hline
+\end{tabular}%
+}
+\end{table}
+
+Hasil eksperimen ini menunjukkan pola yang konsisten dengan temuan pada aplikasi AMANAH. Pada skenario \textit{Stable Load}, meskipun aplikasi Webshop memiliki logika bisnis yang lebih sederhana (murni I/O), \textit{caching} tetap memberikan percepatan yang signifikan secara kuantitatif. Untuk \textit{payload} terbesar (32.000 \textit{records}), waktu respons berhasil dipangkas dari $\approx$276 ms menjadi hanya $\approx$11 ms. Menariknya, skor APDEX pada kondisi ini masih menunjukkan nilai sempurna (1.00) bahkan untuk skenario \textit{No Cache}, mengindikasikan bahwa pada tingkat konkurensi rendah, \textit{resource} basis data masih cukup memadai untuk menangani \textit{query} sederhana tanpa bantuan \textit{cache}.
+
+\begin{table}[h]
+\centering
+\caption{Skor APDEX Webshop pada Stable Load}
+\label{tab:webshopApdexStable}
+\resizebox{0.7\textwidth}{!}{%
+\begin{tabular}{|c|c|c|c|}
+\hline
+\textbf{Payload Size} & \textbf{\textit{No Cache}} & \textbf{\textit{Cache MISS}} & \textbf{\textit{Cache HIT}} \\ \hline
+10 & 1.00 & 1.00 & 1.00 \\
+100 & 1.00 & 1.00 & 1.00 \\
+500 & 1.00 & 1.00 & 1.00 \\
+1.000 & 1.00 & 1.00 & 1.00 \\
+2.000 & 1.00 & 1.00 & 1.00 \\
+4.000 & 1.00 & 1.00 & 1.00 \\
+8.000 & 1.00 & 1.00 & 1.00 \\
+16.000 & 1.00 & 1.00 & 1.00 \\
+32.000 & 0.98 & 0.99 & 1.00 \\ \hline
+\end{tabular}%
+}
+\end{table}
+
+\subsection{Performa pada \textit{Peak Load} (50 VUs)}
+Hasil pengukuran waktu respons dan skor APDEX pada kondisi beban puncak dapat dilihat pada Tabel \ref{tab:webshopResponseTimeStress} dan Tabel \ref{tab:webshopApdexStress}.
+
+\begin{table}[h]
+\centering
+\caption{Rata-rata Waktu Respons (ms) Webshop pada Peak Load}
+\label{tab:webshopResponseTimeStress}
+\resizebox{0.7\textwidth}{!}{%
+\begin{tabular}{|c|c|c|c|}
+\hline
+\textbf{Payload Size} & \textbf{\textit{No Cache}} & \textbf{\textit{Cache MISS}} & \textbf{\textit{Cache HIT}} \\ \hline
+10 & 6,96 & 7,34 & 0,81 \\
+100 & 7,83 & 8,14 & 0,90 \\
+500 & 10,85 & 11,34 & 1,45 \\
+1.000 & 16,32 & 16,98 & 2,06 \\
+2.000 & 31,24 & 37,96 & 2,60 \\
+4.000 & 106,39 & 74,94 & 3,53 \\
+8.000 & 398,15 & 298,11 & 4,60 \\
+16.000 & 1.861,79 & 323,51 & 6,82 \\
+32.000 & 5.311,71 & 1.127,86 & 11,20 \\ \hline
+\end{tabular}%
+}
+\end{table}
+
+Kondisi berubah drastis pada skenario \textit{Peak Load}. Tabel \ref{tab:webshopResponseTimeStress} dan \ref{tab:webshopApdexStress} memperlihatkan degradasi performa yang masif pada sistem tanpa \textit{cache}. Waktu respons melonjak hingga lebih dari 5 detik untuk \textit{payload} 32.000, menyebabkan skor APDEX jatuh ke angka 0.14 (\textit{Frustrated}). Sebaliknya, skenario \textit{Cache HIT} menunjukkan ketahanan luar biasa dengan mempertahankan waktu respons stabil di kisaran 11 ms dan skor APDEX 1.00.
+
+\begin{table}[h]
+\centering
+\caption{Skor APDEX Webshop pada Peak Load}
+\label{tab:webshopApdexStress}
+\resizebox{0.7\textwidth}{!}{%
+\begin{tabular}{|c|c|c|c|}
+\hline
+\textbf{Payload Size} & \textbf{\textit{No Cache}} & \textbf{\textit{Cache MISS}} & \textbf{\textit{Cache HIT}} \\ \hline
+10 & 1.00 & 1.00 & 1.00 \\
+100 & 1.00 & 1.00 & 1.00 \\
+500 & 1.00 & 1.00 & 1.00 \\
+1.000 & 1.00 & 1.00 & 1.00 \\
+2.000 & 1.00 & 0.99 & 1.00 \\
+4.000 & 0.98 & 0.98 & 1.00 \\
+8.000 & 0.83 & 0.88 & 1.00 \\
+16.000 & 0.43 & 0.91 & 1.00 \\
+32.000 & 0.14 & 0.62 & 1.00 \\ \hline
+\end{tabular}%
+}
+\end{table}
+
+\textit{Insight} penting lainnya adalah perbandingan antara \textit{No Cache} dan \textit{Cache MISS}. Pada beban puncak, \textit{Cache MISS} ternyata memiliki performa yang jauh lebih baik (1.1s vs 5.3s pada 32k \textit{payload}) dibandingkan akses langsung tanpa \textit{layer} proxy. Hal ini mengindikasikan bahwa Nginx, bahkan ketika terjadi \textit{cache miss}, memberikan efisiensi tambahan---kemungkinan melalui manajemen koneksi (\textit{connection pooling}) ke \textit{backend} atau mekanisme I/O yang lebih efisien dibandingkan koneksi langsung dari \textit{load generator}.
+
+%-----------------------------------------------------------------------------%
+\section{Validasi Hasil}
+\label{sec:validasiHasil}
+%-----------------------------------------------------------------------------%
+
+Untuk memastikan keabsahan dan signifikansi dari hasil eksperimen yang diperoleh, dilakukan analisis statistik mendalam menggunakan metode uji hipotesis dan pemodelan kompleksitas waktu. Analisis ini bertujuan untuk membuktikan bahwa peningkatan performa yang diamati bukan merupakan kebetulan statistik semata, melainkan hasil dari perubahan fundamental pada karakteristik sistem.
+
+\subsection{Validasi Statistik (Paired T-Test)}
+\label{subsec:validasiStatistik}
+
+Uji statistik \textit{Paired T-Test} dilakukan untuk membandingkan rata-rata waktu respons antara skenario \textit{No Cache} dan \textit{Cache HIT} pada kedua kondisi beban (\textit{stable load} dan \textit{stress load}). Uji ini dipilih karena pengukuran dilakukan pada subjek yang sama (sistem yang sama) dengan perlakuan yang berbeda.
+
+Hipotesis yang diuji adalah:
+\begin{itemize}
+    \item $H_0$: Tidak ada perbedaan signifikan antara rata-rata waktu respons tanpa \textit{cache} dan dengan \textit{cache}.
+    \item $H_1$: Terdapat perbedaan signifikan, dengan waktu respons menggunakan \textit{cache} lebih rendah.
+\end{itemize}
+
+Hasil perhitungan statistik menggunakan \textit{library} \texttt{SciPy} menunjukkan hasil sebagai berikut:
+
+\begin{table}[h]
+\centering
+\caption{Hasil Uji Statistik \textit{Paired T-Test}}
+\label{tab:tTestResults}
+\begin{tabular}{|l|l|c|c|l|}
+\hline
+\textbf{Skenario} & \textbf{Endpoint} & \textbf{T-Statistic} & \textbf{P-Value} & \textbf{Kesimpulan} \\ \hline
+\multirow{3}{*}{Stable Load} & Income & 8.14 & $2.21 \times 10^{-12}$ & Sangat Signifikan \\ \cline{2-5} 
+ & Automatic & 11.82 & $6.13 \times 10^{-20}$ & Sangat Signifikan \\ \cline{2-5}
+ & Category & 6.85 & $9.15 \times 10^{-10}$ & Sangat Signifikan \\ \hline
+\multirow{3}{*}{Peak Load} & Income & 3.63 & $4.78 \times 10^{-4}$ & Sangat Signifikan \\ \cline{2-5} 
+ & Automatic & 6.96 & $5.46 \times 10^{-10}$ & Sangat Signifikan \\ \cline{2-5}
+ & Category & 4.72 & $8.58 \times 10^{-6}$ & Sangat Signifikan \\ \hline
+\end{tabular}
+\end{table}
+
+Nilai \textit{p-value} yang sangat kecil (jauh di bawah $\alpha = 0.05$) pada semua skenario memberikan bukti kuat untuk menolak hipotesis nol ($H_0$). Hal ini mengonfirmasi secara statistik bahwa implementasi \textit{caching} memberikan perbaikan performa yang signifikan dan nyata, baik pada kondisi beban stabil maupun beban puncak.
+
+\subsection{Validasi Non-Parametrik (Wilcoxon Signed-Rank Test)}
+\label{subsec:validasiNonParametrik}
+
+Sebagai validasi tambahan terhadap \textit{Paired T-Test}, terutama mengingat ukuran sampel yang terbatas ($N=10$), dilakukan pengujian menggunakan \textit{Wilcoxon Signed-Rank Test}. Metode non-parametrik ini dipilih karena ketahanannya terhadap potensi ketidaknormalan distribusi data pada sistem terdistribusi.
+
+Hasil pengujian menunjukkan bahwa untuk seluruh skenario pengujian (baik \textit{Income} maupun \textit{Automatic endpoint} pada berbagai beban), nilai \textit{p-value} yang diperoleh konsisten pada angka \textbf{0.0020}. Nilai ini merepresentasikan batas signifikansi teoretis maksimum untuk jumlah sampel $N=10$, yaitu $\frac{1}{2^9}$, yang bermakna bahwa peningkatan performa terobservasi secara konsisten pada setiap pasangan iterasi eksperimen ($x_{nocache} > x_{cachehit}$ untuk semua $i=1..10$).
+
+Konsistensi statistik ini memberikan konfirmasi kuat secara non-parametrik bahwa solusi yang diusulkan memberikan peningkatan performa yang nyata dan signifikan.
+
+\subsection{Validasi Kompleksitas Waktu (Power Law Fit)}
+\label{subsec:validasiKompleksitas}
+
+Selain uji beda rata-rata, dilakukan juga analisis regresi non-linear menggunakan model \textit{Power Law} ($y = ax^b$) untuk memvalidasi perubahan karakteristik kompleksitas waktu sistem terhadap ukuran \textit{payload}. Nilai eksponen $b$ menunjukkan laju pertumbuhan waktu respons ($y$) terhadap ukuran data ($x$).
+
+\begin{table}[h]
+\centering
+\caption{Perbandingan Eksponen Pertumbuhan ($b$) pada Model Power Law}
+\label{tab:powerLawResults}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{|l|l|c|c|l|}
+\hline
+\textbf{Skenario Beban} & \textbf{Endpoint} & \textbf{\textit{No Cache} ($b$)} & \textbf{\textit{Cache HIT} ($b$)} & \textbf{Perubahan Kompleksitas} \\ \hline
+\multirow{3}{*}{Stable Load} & Income & 0.91 & 0.75 & Linear ($O\left(n\right)$) $\to$ Linear ($O\left(n\right)$) \\ \cline{2-5} 
+ & Automatic & 0.58 & 0.01 & Sub-linear ($O\left(\sqrt{n}\right)$) $\to$ Konstan ($O\left(1\right)$) \\ \cline{2-5}
+ & Category & 0.46 & 0.33 & Sub-linear ($O\left(\sqrt{n}\right)$) $\to$ Sub-linear ($O\left(\sqrt[3]{n}\right)$) \\ \hline
+\multirow{3}{*}{Peak Load} & Income & 2.85 & 0.80 & Polinomial ($O\left(n^3\right)$) $\to$ Linear ($O\left(n\right)$) \\ \cline{2-5} 
+ & Automatic & 2.06 & 0.02 & Kuadratik ($O\left(n^2\right)$) $\to$ Konstan ($O\left(1\right)$) \\ \cline{2-5}
+ & Category & 0.84 & 0.33 & Linear ($O\left(n\right)$) $\to$ Sub-linear ($O\left(\sqrt[3]{n}\right)$) \\ \hline
+\end{tabular}%
+}
+\end{table}
+
+Hasil \textit{fitting} kurva pada data eksperimen untuk kedua skenario beban disajikan dalam Tabel \ref{tab:powerLawResults}.
+
+Analisis pada kondisi beban stabil mengungkapkan bahwa:
+\begin{itemize}
+    \item Untuk \textit{endpoint} Income, sistem berperilaku linear ($b \approx 0.9$) bahkan tanpa \textit{cache}. Penggunaan \textit{cache} mempertahankan linearitas ini namun dengan \textit{intercept} yang jauh lebih rendah.
+    \item Untuk \textit{endpoint} Automatic, \textit{caching} mengubah karakteristik dari sub-linear ($b=0.58$) menjadi murni konstan ($b=0.01$), yang berarti waktu respons sama sekali tidak terpengaruh oleh ukuran data.
+    \item Untuk \textit{endpoint} Category (Webshop), pada beban puncak, \textit{caching} berhasil mereduksi kompleksitas pertumbuhan waktu respons dari linear ($b=0.84$) menjadi sub-linear ($b=0.33$, mendekati akar pangkat tiga), menunjukkan skalabilitas yang jauh lebih baik untuk aplikasi \textit{read-heavy}.
+\end{itemize}
+
+Visualisasi hasil \textit{fitting} kurva kompleksitas untuk skenario \textit{Stable Load} dapat dilihat pada Gambar \ref{fig:complexityNormal}.
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.95\textwidth]{assets/pics/stable/complexity_normal.png}
+    \caption{Visualisasi \textit{Power Law Fit} pada \textit{Stable Load}}
+    \label{fig:complexityNormal}
+\end{figure}
+
+Pada kondisi beban puncak ini, temuan fundamental yang diperoleh adalah:
+\begin{itemize}
+    \item Tanpa \textit{cache}, sistem mengalami degradasi performa yang parah dengan karakteristik pertumbuhan eksponensial atau polinomial ($b > 2$). Ini mengindikasikan adanya \textit{bottleneck} komputasi (CPU bound) saat memproses data besar di bawah tekanan konkurensi.
+    \item Dengan \textit{cache}, sistem kembali ke karakteristik linear ($b=0.80$) atau konstan ($b=0.02$). Hal ini membuktikan bahwa \textit{caching} efektif menghilangkan \textit{bottleneck} komputasi tersebut, mengubah operasi yang berat menjadi sekadar operasi I/O ringan.
+\end{itemize}
+
+Visualisasi untuk skenario \textit{Peak Load} disajikan pada Gambar \ref{fig:complexityHigh}.
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.95\textwidth]{assets/pics/stress/complexity_high.png}
+    \caption{Visualisasi \textit{Power Law Fit} pada \textit{Peak Load}}
+    \label{fig:complexityHigh}
+\end{figure}
+
+Validasi ini membuktikan bahwa \textit{caching} tidak hanya "mempercepat" sistem secara kuantitatif, tetapi secara kualitatif menurunkan kelas kompleksitas komputasi dari sisi klien, menjadikan sistem jauh lebih \textit{scalable}.

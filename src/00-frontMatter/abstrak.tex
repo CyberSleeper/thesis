@@ -1,0 +1,44 @@
+%
+% Halaman Abstrak
+%
+% @author  Andreas Febrian
+% @version 2.2.0
+% @edit by Ichlasul Affan
+%
+
+\chapter*{Abstrak}
+\singlespacing
+
+\noindent \begin{tabular}{l l p{10cm}}
+	\ifx\blank\npmDua
+		Nama&: & \penulisSatu \\
+		Program Studi&: & \programSatu \\
+	\else
+		Nama Penulis 1 / Program Studi&: & \penulisSatu~/ \programSatu\\
+		Nama Penulis 2 / Program Studi&: & \penulisDua~/ \programDua\\
+	\fi
+	\ifx\blank\npmTiga\else
+		Nama Penulis 3 / Program Studi&: & \penulisTiga~/ \programTiga\\
+	\fi
+	Judul&: & \judul \\
+	Pembimbing&: & \pembimbingSatu \\
+	\ifx\blank\pembimbingDua
+    \else
+        \ &\ & \pembimbingDua \\
+    \fi
+    \ifx\blank\pembimbingTiga
+    \else
+    	\ &\ & \pembimbingTiga \\
+    \fi
+\end{tabular} \\
+
+\vspace*{0.5cm}
+
+\noindent PRICES-IDE merupakan \textit{framework} pengembangan \textit{Software Product Line} (SPL) yang memfasilitasi pembuatan aplikasi variatif melalui mekanisme \textit{code generation}. Meskipun pendekatan ini mampu mempercepat pengembangan fitur fungsional, fokus yang berlebih pada aspek fungsional sering kali menyebabkan terabaikannya pemenuhan \textit{Non-Functional Requirements} (NFR), khususnya terkait performa dan skalabilitas pada aplikasi monolitik yang dihasilkan. Absennya strategi optimisasi pada level infrastruktur dalam mekanisme \textit{deployment} saat ini memperburuk masalah tersebut, membuat aplikasi rentan mengalami degradasi kinerja yang signifikan saat menghadapi peningkatan volume data dan beban pengguna. Penelitian ini bertujuan untuk mengatasi permasalahan pemenuhan NFR tersebut dengan menerapkan strategi optimisasi performa pada level infrastruktur, yaitu melalui integrasi mekanisme \textit{reverse proxy caching} menggunakan Nginx ke dalam alur \textit{deployment} otomatis PRICES-IDE. Pendekatan ini dipilih sebagai solusi pragmatis untuk meningkatkan skalabilitas dan stabilitas sistem secara transparan tanpa perlu memodifikasi kode aplikasi yang di-\textit{generate}. Metodologi penelitian melibatkan eksperimen pengujian beban (\textit{load testing}) pada dua jenis \textit{endpoint} dengan karakteristik berbeda (\textit{CPU-bound} dan \textit{I/O-bound}) menggunakan sembilan variasi ukuran \textit{payload} data (dari 10 hingga 32.000 \textit{records}). Hasil eksperimen menunjukkan bahwa implementasi \textit{caching} memberikan peningkatan performa yang sangat signifikan, dengan \textit{speedup factor} mencapai lebih dari 4.700x pada \textit{endpoint} dengan komputasi berat. Temuan utama dari penelitian ini adalah bahwa kontribusi utama \textit{caching} pada beban data besar bukan hanya pada kecepatan, melainkan pada penjaminan kualitas layanan (QoS) dan stabilitas sistem, dengan variabilitas performa yang berhasil ditekan hingga di bawah 5\% (\textit{Coefficient of Variation}) pada kondisi beban puncak. Analisis kompleksitas empiris menggunakan model \textit{Power Law} mengonfirmasi bahwa \textit{caching} mampu mengubah karakteristik kompleksitas waktu sistem dari linear atau kuadratik menjadi konstan ($O\left(1\right)$). Penelitian ini menyimpulkan bahwa integrasi \textit{caching} otomatis adalah solusi efektif untuk menjamin skalabilitas dan prediktabilitas kinerja produk SPL monolitik yang memenuhi standar NFR modern. \\
+
+\vspace*{0.2cm}
+
+\noindent \textbf{Kata kunci:} \\ \textit{Software Product Line}, PRICES-IDE, \textit{Cache}, \textit{Reverse Proxy Caching}, Nginx, Skalabilitas Data, Stabilitas Performa \\
+
+\setstretch{1.4}
+\newpage

@@ -1,0 +1,183 @@
+%-----------------------------------------------------------------------------%
+\chapter{\babTiga}
+\label{bab:3}
+%-----------------------------------------------------------------------------%
+Bab ini menjelaskan metodologi yang dilakukan penelitian ini untuk mencapai tujuan yang telah
+dirumuskan. Penelitian dilakukan dalam beberapa tahapan seperti yang ditunjukkan pada Gambar \ref{fig:alur_penelitian}.
+
+\begin{figure}[h!]
+	\centering
+	\includegraphics[width=\textwidth]{assets/pics/alur_penelitian.png}
+	\caption{Alur Penelitian}
+	\label{fig:alur_penelitian}
+\end{figure}
+
+%-----------------------------------------------------------------------------%
+\section{Studi Literatur}
+\label{sec:studiLiteratur}
+%-----------------------------------------------------------------------------%
+
+Tahap ini difokuskan pada pemahaman mendalam terhadap artefak penelitian yang ada. Pertama, 
+menganalisis alur kerja \textit{wizard} dan skrip \textit{deployment} (\texttt{Terraform} dan \texttt{Nginx}) dari penelitian sebelumnya untuk memahami cara kerjanya.
+Kedua, studi ini mencakup tinjauan teknis mengenai implementasi dan konfigurasi 
+\textit{caching} pada \texttt{Nginx} sebagai \textit{reverse proxy}, termasuk direktif-direktif yang relevan dan praktik terbaiknya.
+
+%-----------------------------------------------------------------------------%
+\section{Analisis Pemilihan Strategi Optimisasi}
+\label{sec:analisisStrategi}
+%-----------------------------------------------------------------------------%
+
+Sebelum menetapkan \textit{Reverse Proxy Caching} sebagai solusi utama, penelitian ini melakukan analisis komparatif terhadap strategi optimisasi yang memungkinkan untuk diterapkan dalam ekosistem PRICES-IDE. Analisis ini meninjau dua pendekatan utama: \textit{Application-Level Caching} dan \textit{Infrastructure-Level Caching}.
+
+\subsection{Perbandingan Karakteristik Strategi}
+
+Berikut rangkuman karakteristik teknis dari kedua pendekatan:
+
+\begin{itemize}
+    \item \textbf{Granularitas dan Logika Bisnis}:
+    \begin{itemize}
+        \item \textbf{\textit{App-Level (Inspired by Spring Cache)}}: Unggul dalam fleksibilitas. Pendekatan ini mengadopsi mekanisme abstraksi \textit{caching} yang populer pada ekosistem Spring Boot \citep{springcache}. Memungkinkan penyimpanan objek Java siap pakai dan validasi berbasis logika bisnis (misal \textit{cache} per User ID). Mendukung mekanisme \textit{cache invalidation} presisi menggunakan konsep anotasi seperti \texttt{@CachePut} dan \texttt{@CacheEvict}, yang menjamin konsistensi data secara \textit{near real-time}.
+        \item \textbf{\textit{Infra-Level (Nginx)}}: Menyimpan respons HTTP dalam bentuk mentah (\textit{raw bytes}/JSON). Tidak mempedulikan logika internal aplikasi, namun sangat efisien untuk mereduksi beban I/O tanpa membebani \textit{runtime} Java.
+    \end{itemize}
+
+    \item \textbf{Kompleksitas Implementasi pada SPL}:
+    \begin{itemize}
+        \item \textbf{\textit{App-Level}}: Sangat invasif karena merupakan fitur yang harus disuntikkan ke dalam kode produk.
+        \item \textbf{\textit{Infra-Level}}: Non-invasif dan terisolasi pada lapisan konfigurasi \textit{deployment}.
+    \end{itemize}
+\end{itemize}
+
+\subsection{\textit{Effort Analysis}}
+
+Untuk menjustifikasi pemilihan strategi, penulis melakukan \textit{effort analysis} dengan membedah arsitektur generator \texttt{winvmj-composer}.
+
+\textbf{Temuan pada \textit{Application-Level Caching}:}
+Penerapan \textit{caching} pada level kode memerlukan modifikasi signifikan pada mesin generator kode:
+\begin{enumerate}
+    \item \textbf{Modifikasi Template Renderer}: Ditemukan bahwa kode aplikasi di-\textit{generate} melalui manipulasi string di \texttt{MultiLevelDeltaResourceRenderer.java}. Penyisipan anotasi \texttt{@Cacheable} memerlukan logika \textit{Regular Expression} yang kompleks untuk membedakan metode \textit{read} (aman di-\textit{cache}) dan \textit{write}.
+    \item \textbf{Manajemen Dependensi Dinamis}: Generator file konfigurasi (\texttt{pom.xml}) harus diprogram ulang untuk menyuntikkan dependensi \textit{cache} (seperti Redis/EhCache) hanya pada produk yang membutuhkan fitur tersebut.
+    \item \textbf{Risiko Regresi}: Karena arsitektur \textit{Delta-Oriented} yang digunakan PRICES-IDE memecah kode menjadi sejumlah modul kecil, penggunaan \textit{Regular Expression} untuk injeksi kode otomatis memiliki risiko tinggi menyebabkan kesalahan sintaksis (\textit{build failure}) yang sulit dideteksi tanpa pengujian ekstensif pada seluruh kombinasi produk.
+\end{enumerate}
+
+\textbf{Temuan pada \textit{Infrastructure-Level Caching}:}
+Sebaliknya, implementasi pada Nginx hanya memerlukan:
+\begin{enumerate}
+    \item Penambahan blok konfigurasi \texttt{proxy\_cache} pada satu \textit{file} template Terraform/Nginx.
+    \item Tidak ada intervensi apapun pada kode sumber aplikasi maupun logika generator Java.
+\end{enumerate}
+
+\subsection{Kesimpulan Pemilihan Strategi}
+
+Berdasarkan analisis \textit{Cost-Benefit} di atas, penelitian ini memilih strategi \textbf{Infrastructure-Level Caching} dengan pertimbangan:
+
+\begin{enumerate}
+    \item \textbf{Efisiensi Usaha}: Menghindari \textit{technical debt} akibat modifikasi generator yang kompleks dan berisiko.
+    \item \textbf{Universalitas}: Solusi infrastruktur dapat langsung diterapkan pada seluruh varian produk PRICES-IDE (Webshop, Amanah, dll) tanpa penyesuaian kode spesifik.
+    \item \textbf{\textit{Trade-off} yang Diterima}: Kelemahan Nginx dalam hal \textit{cache invalidation} yang kurang presisi (hanya berbasis TTL) dianggap dapat diterima untuk ruang lingkup penelitian yang mengutamakan pembuktian peningkatan performa. Isu konsistensi data granular yang dapat diselesaikan oleh \texttt{@CacheEvict} diidentifikasi sebagai peluang pengembangan \textit{future work}.
+    \item \textbf{Kelanjutan dari Penelitian Sebelumnya}: Keputusan untuk menerapkan strategi optimisasi (\textit{caching}) juga didasari oleh temuan \cite{saviero:2024} yang menyimpulkan bahwa \textit{vertical scaling} pada infrastruktur PRICES-IDE memiliki batas performa (\textit{diminishing returns}) dan tidak efektif. Oleh karena itu, \textit{caching} diajukan sebagai solusi komplementer untuk melampaui batasan fisik sumber daya komputasi.
+\end{enumerate}
+
+%-----------------------------------------------------------------------------%
+\section{Analisis \& Reproduksi Baseline}
+\label{sec:analisisReproduksiBaseline}
+%-----------------------------------------------------------------------------%
+
+Pada tahap ini, dilakukan persiapan lingkungan kerja dan penetapan \textit{baseline} fungsional. Ini 
+melibatkan instalasi \textit{plugin} \texttt{PRICES-IDE} dan konfigurasi \textit{wizard deployment} \cite{rikza:2025} sesuai petunjuk. 
+Tujuan utamanya adalah melakukan satu siklus \textit{deployment} tanpa modifikasi ke target 
+\textit{cloud} (AWS). Keberhasilan \textit{deployment} awal ini krusial untuk memvalidasi bahwa lingkungan 
+telah diatur dengan benar dan untuk menetapkan \textit{baseline} performa sebagai pembanding.
+
+%-----------------------------------------------------------------------------%
+\section{Implementasi Fitur Caching}
+\label{sec:penambahanFiturCaching}
+%-----------------------------------------------------------------------------%
+
+Tahap ini merupakan kontribusi teknis utama dalam penelitian, di mana mekanisme \textit{deployment} PRICES-IDE diperkaya untuk mendukung variabilitas NFR performa. Modifikasi dilakukan pada dua komponen utama skrip \textit{deployment}, yaitu \textit{wrapper script} dan \textit{configuration generator}.
+
+\subsection{Modifikasi pada Wrapper Script}
+Pada skrip orkestrasi utama (\texttt{wrapper.sh}), sebuah parameter baru bernama \texttt{ENABLE\_CACHE} diperkenalkan. Parameter ini berfungsi sebagai \textit{feature toggle} yang memungkinkan pengguna (atau generator varian) untuk menentukan apakah fitur \textit{caching} harus diaktifkan untuk suatu \textit{deployment}.
+
+\begin{lstlisting}[language=bash, caption=Penambahan Parameter Toggle pada Wrapper Script]
+# Variables Mapping ...
+ENABLE_CACHE=${14:-false} # Default to false if not specified
+
+# ...
+
+# Pass the toggle to the propagation script
+./main_scripts/before_propagate.sh ... $ENABLE_CACHE
+\end{lstlisting}
+
+Penambahan ini melengkapi parameter konfigurasi yang sebelumnya telah tersedia (seperti parameter untuk menentukan skala aplikasi), sehingga skrip yang sudah bersifat dinamis ini kini juga mendukung variabilitas fitur \textit{caching} sesuai dengan prinsip SPLE. Nilai \textit{default} untuk parameter ini diset ke \texttt{false} untuk menjamin \textit{backward compatibility}, memastikan bahwa perilaku \textit{deployment} standar tetap sama seperti versi sebelumnya kecuali pengguna secara eksplisit memilih untuk mengaktifkan optimisasi ini.
+
+\subsection{Transformasi Konfigurasi Nginx Dinamis}
+Modifikasi paling signifikan terjadi pada skrip \texttt{deploy\_443.sh}, khususnya dalam fungsi \texttt{generate\_nginx\_config}. Sebelumnya, fungsi ini hanya menghasilkan konfigurasi \textit{reverse proxy} standar (\textit{pass-through}). Dalam penelitian ini, logika kondisional ditambahkan untuk menyuntikkan direktif \textit{caching} sesuai dengan parameter \texttt{ENABLE\_CACHE}.
+
+\subsubsection{Injeksi Direktif \textit{Caching}}
+Jika \texttt{ENABLE\_CACHE} bernilai \texttt{true}, skrip akan mendefinisikan lokasi penyimpanan \textit{cache} beserta aturan kedaluwarsa dari \textit{cache}.
+
+\begin{lstlisting}[language=bash, caption=Logika Injeksi Konfigurasi Caching pada deploy\_443.sh]
+if [ "$ENABLE_CACHE" = "true" ]; then
+  CACHE_PATH_CONFIG="proxy_cache_path /var/cache/nginx/${PRODUCT} levels=1:2 keys_zone=${PRODUCT}_cache:10m max_size=100m inactive=60m use_temp_path=off;"
+  
+  CACHE_LOCATION_CONFIG="    # Proxy caching for GET requests only
+  proxy_cache ${PRODUCT}_cache;
+  proxy_cache_methods GET;
+  proxy_cache_valid 200 5m;
+  proxy_cache_valid 404 1m;
+  proxy_cache_key \$scheme\$request_method\$host\$request_uri;
+  add_header X-Cache-Status \$upstream_cache_status;"
+else
+  # Fallback to standard logging headers only
+  CACHE_LOCATION_CONFIG="..."
+fi
+\end{lstlisting}
+
+\subsubsection{Mekanisme \textit{Bypass} untuk Keamanan}
+Salah satu aspek krusial yang ditambahkan adalah mekanisme \textit{bypass} untuk \textit{endpoint} sensitif. Konfigurasi dirancang untuk secara eksplisit menonaktifkan \textit{cache} pada jalur otentikasi (\texttt{/auth}) dan administrasi untuk mencegah kebocoran data sesi pengguna.
+
+\begin{lstlisting}[language=Nginx, caption=Konfigurasi Keamanan Nginx untuk \textit{Endpoint} Sensitif]
+location /auth {
+  # ... CORS headers ...
+  
+  # No caching for auth endpoints (security sensitive)
+  proxy_no_cache 1;
+  proxy_cache_bypass 1;
+  
+  proxy_pass http://localhost:${BE_PORT};
+}
+\end{lstlisting}
+
+%-----------------------------------------------------------------------------%
+\section{Pengujian Fungsional}
+\label{sec:fungsional}
+%-----------------------------------------------------------------------------%
+
+Setelah implementasi, dilakukan validasi untuk memastikan fitur \textit{caching} berfungsi sesuai rancangan. 
+Pengujian dilakukan dengan mengakses \textit{endpoint} API aplikasi secara berulang.
+
+%-----------------------------------------------------------------------------%
+\section{Eksperimen dan Analisis Performa}
+\label{sec:eksperimenAnalisisPerforma}
+%-----------------------------------------------------------------------------%
+Tahap terakhir adalah merancang dan melaksanakan serangkaian pengujian beban (\textit{load testing}) untuk mengukur dampak implementasi \textit{caching} secara kuantitatif. Eksperimen ini membandingkan performa sistem dengan dan tanpa \textit{caching} pada berbagai skenario beban. Metrik utama yang diukur adalah waktu respons, \textit{throughput}, dan skor APDEX. Hasil dari eksperimen ini kemudian dianalisis untuk menarik kesimpulan mengenai efektivitas solusi yang diimplementasikan.
+
+\subsection{Teknik Analisis Data}
+Data hasil eksperimen dianalisis menggunakan tiga pendekatan statistik untuk memastikan validitas dan reliabilitas:
+
+\begin{enumerate}
+    \item \textbf{Uji Signifikansi (\textit{Paired Sample T-Test}):} 
+    Metode ini dipilih untuk memvalidasi signifikansi perbedaan performa antara skenario \textit{No Cache} dan \textit{Cache HIT}. Penggunaan \textit{Paired Sample T-Test} lebih tepat dibandingkan \textit{Independent T-Test} karena pengukuran dilakukan pada subjek eksperimen yang sama (konfigurasi VM dan beban yang identik) yang diukur dua kali dengan perlakuan berbeda. Hal ini meminimalisir variabilitas antar-subjek yang tidak relevan, sehingga analisis menjadi lebih sensitif terhadap perubahan performa akibat \textit{caching} meskipun dengan jumlah sampel iterasi terbatas ($N=10$).
+    
+    \item \textbf{Analisis Regresi Power Law:}
+    Pemilihan model \textit{Power Law} ($T(n) = c \cdot n^b$) didasarkan pada karakteristik alami skalabilitas sistem komputasi yang seringkali bersifat non-linier. Pendekatan ini lebih unggul dibandingkan Regresi Linear sederhana karena mampu mengidentifikasi kelas kompleksitas algoritmik (seperti $O\left(1\right)$, $O\left(n\right)$, atau $O\left(n^2\right)$) melalui nilai pangkat $b$. Hal ini memungkinkan analisis yang lebih mendalam mengenai bagaimana \textit{caching} mengubah karakteristik fundamental skalabilitas aplikasi, bukan hanya sekadar seberapa cepat ia berjalan. Untuk mengestimasi nilai parameter $c$ dan eksponen $b$ dari data empiris, persamaan tersebut ditransformasikan ke dalam bentuk linear menggunakan logaritma natural ($\ln$) pada kedua ruas:
+    \[
+    \ln T(n) = \ln c + b \cdot \ln n
+    \]
+    Persamaan transformasi ini ekuivalen dengan persamaan garis lurus $y = \beta_0 + \beta_1 x$, di mana $y = \ln T(n)$ dan $x = \ln n$. Dengan menggunakan metode kuadrat terkecil (\textit{Least Squares Method}) pada data yang telah ditransformasi, nilai $b$ dapat diperoleh langsung sebagai gradien (\textit{slope}) dari garis regresi, sedangkan $c$ diperoleh dari eksponensial \textit{intercept} ($c = e^{\beta_0}$).
+
+    \item \textbf{Uji Validasi Non-Parametrik:}
+    Mengingat ukuran sampel yang terbatas ($N=10$), \textit{Wilcoxon Signed-Rank Test} digunakan sebagai uji validasi tambahan untuk memperkuat kesimpulan statistik tanpa bergantung pada asumsi normalitas distribusi data. Metode ini dipilih untuk memastikan bahwa kesimpulan signifikansi tetap valid meskipun data memiliki distribusi yang tidak normal atau mengandung \textit{outlier}.
+\end{enumerate}
+
+%-----------------------------------------------------------------------------%

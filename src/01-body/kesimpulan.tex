@@ -1,0 +1,69 @@
+%---------------------------------------------------------------
+\chapter{\kesimpulan}
+\label{bab:7}
+%---------------------------------------------------------------
+Pada bab ini, Penulis akan memaparkan kesimpulan penelitian dan saran untuk penelitian berikutnya.
+
+%---------------------------------------------------------------
+\section{Kesimpulan}
+\label{sec:kesimpulan}
+%---------------------------------------------------------------
+Berdasarkan analisis dan evaluasi yang telah dilakukan, penelitian ini menghasilkan dua kesimpulan utama:
+\begin{enumerate}
+	\item \textbf{Berhasil Mengintegrasikan Fitur \textit{Caching} ke dalam Alur \textit{Deployment} Otomatis} \\
+	Penelitian ini telah berhasil menambahkan fungsionalitas \textit{caching} pada level \textit{reverse proxy} (\texttt{Nginx}) ke dalam skrip \textit{deployment} otomatis yang sudah ada di dalam \textit{framework} PRICES-IDE. Implementasi ini mencakup modifikasi templat konfigurasi \texttt{Nginx} dan otomatisasi pembuatan direktori \textit{cache} di server target, yang divalidasi melalui pengujian fungsional yang menunjukkan status \texttt{HIT} dan \texttt{MISS} bekerja sesuai harapan.
+	
+	\item \textbf{Terbukti Secara Kuantitatif Meningkatkan Performa Aplikasi Secara Signifikan} \\
+	Melalui serangkaian eksperimen \textit{load testing} yang sistematis pada berbagai ukuran \textit{payload} dan dua skenario beban (\textit{Stable} dan \textit{Peak Load}), penelitian ini membuktikan secara kuantitatif bahwa implementasi \textit{caching} memberikan dampak performa yang sangat signifikan. Hasil menunjukkan adanya peningkatan kecepatan (\textit{speedup factor}) yang luar biasa pada skenario \textit{peak load} dengan \textit{payload} besar, mencapai \textbf{413 kali lipat} untuk \textit{endpoint} \textit{I/O-bound} dan lebih dari \textbf{4.700 kali lipat} untuk \textit{endpoint} \textit{CPU-bound}. Skor APDEX juga mengalami perbaikan dramatis, dari kategori "Unacceptable" (skor 0.13 - 0.23) pada skenario \textit{No Cache} menjadi "Excellent" (skor 1.00) pada skenario \textit{Cache HIT} di bawah beban puncak. Hal ini mengonfirmasi bahwa \textit{caching} adalah strategi optimisasi yang sangat efektif untuk aplikasi yang dihasilkan melalui PRICES-IDE.
+\end{enumerate}
+
+Secara keseluruhan, penelitian ini memberikan kontribusi signifikan untuk melengkapi kemampuan otomatisasi PRICES-IDE dengan lapisan optimisasi performa yang esensial. Dengan berhasil mengintegrasikan \textit{caching} ke dalam alur \textit{deployment}, penelitian ini menjembatani kesenjangan antara kemudahan pengembangan dan kebutuhan akan performa tinggi di lingkungan produksi. Hasil akhirnya adalah sebuah mekanisme \textit{deployment} yang tidak hanya efisien secara operasional, tetapi juga menjamin bahwa aplikasi yang dihasilkan memiliki fondasi skalabilitas yang kokoh dan siap memberikan pengalaman pengguna yang optimal. Hasil penelitian ini juga membuktikan bahwa dengan strategi optimisasi infrastruktur yang tepat, arsitektur monolitik masih sangat relevan dan mampu bersaing dalam hal skalabilitas dan reliabilitas, tanpa harus terburu-buru bermigrasi ke arsitektur mikroservis yang kompleks.
+
+%---------------------------------------------------------------
+\section{Saran}
+\label{sec:saran}
+%---------------------------------------------------------------
+Berdasarkan hasil penelitian ini, berikut adalah rekomendasi teknis dan konkret untuk pengembangan penelitian selanjutnya:
+\begin{enumerate}
+	\item \textbf{Validasi Kinerja pada Lingkungan Multi-Product} \\
+	Penelitian ini dibatasi pada pengujian instans aplikasi tunggal. Dalam skenario nyata SPL, beberapa varian produk mungkin berjalan pada infrastruktur berbagi sumber daya (\textit{multi-tenancy}).
+	\begin{itemize}
+		\item \textbf{Tindakan}: Melakukan eksperimen beban dengan menjalankan beberapa varian produk secara simultan pada satu \textit{host} untuk mengukur dampak interferensi terhadap efisiensi \textit{cache} dan latensi sistem.
+		\item \textbf{Referensi}: Metodologi pengujian performa sistem terdistribusi seperti yang dibahas oleh \cite{podolskiy2018performance}.
+	\end{itemize}
+
+	\item \textbf{Evaluasi Skalabilitas Manajemen Konfigurasi Tingkat \textit{Product Line}} \\
+	Manajemen konfigurasi \textit{cache} yang terfragmentasi pada ratusan varian produk SPL dapat meningkatkan kompleksitas operasional secara linear. Penelitian selanjutnya perlu mengeksplorasi pendekatan manajemen terpusat.
+	\begin{itemize}
+		\item \textbf{Tindakan}: Mengembangkan mekanisme \textit{Policy-Based Caching} pada level \textit{Domain Engineering}, di mana aturan \textit{caching} didefinisikan secara global dan diwariskan ke produk spesifik secara otomatis saat fase derivasi.
+		\item \textbf{Referensi}: Prinsip manajemen variabilitas dalam SPLE oleh \cite{pohl2005software}.
+	\end{itemize}
+
+	\item \textbf{Mitigasi Risiko \textit{Stale Data} dengan TTL Adaptif} \\
+	Penerapan \textit{caching} memiliki kelemahan inheren berupa risiko data usang (\textit{stale data}). Strategi "Satu TTL untuk Semua" memperburuk risiko ini. Disarankan untuk beralih ke konfigurasi TTL adaptif per \textit{endpoint}.
+	\begin{itemize}
+		\item \textbf{Tindakan}: Menambahkan metadata pada model fitur yang diterjemahkan menjadi direktif \texttt{proxy\_cache\_valid} unik per \textit{location}, serta mengevaluasi penggunaan direktif \texttt{proxy\_cache\_background\_update} (\textit{stale-while-revalidate}).
+		\item \textbf{Referensi}: Dokumentasi direktif \texttt{proxy\_cache\_valid} (\url{https://nginx.org/en/docs/http/ngx_http_proxy_module.html\#proxy\_cache\_valid}) serta pembahasan mengenai tantangan \textit{cache consistency} dalam desain sistem data intensif oleh \cite{kleppmann2017designing}.
+	\end{itemize}
+
+	\item \textbf{Implementasi \textit{Event-Driven Cache Invalidation}} \\
+	Saat ini strategi invalidasi masih bersifat pasif menggunakan TTL. Penelitian selanjutnya disarankan menerapkan mekanisme aktif di mana \textit{backend} mengirimkan sinyal HTTP \texttt{PURGE} ke Nginx saat data berubah.
+	\begin{itemize}
+		\item \textbf{Tindakan}: Mengembangkan modul \textit{hook} pada aplikasi \textit{backend} untuk memicu \textit{purge request} atau mengeksekusi skrip pembersihan \textit{cache} di server.
+		\item \textbf{Referensi}: Dokumentasi modul \texttt{ngx\_cache\_purge} (\url{https://github.com/nginx-modules/ngx_cache_purge}).
+	\end{itemize}
+
+	\item \textbf{Transisi ke \textit{Distributed Cache} (Redis)} \\
+	Untuk mendukung arsitektur \textit{microservices}, ketergantungan pada \textit{local file cache} Nginx dapat menjadi hambatan. Disarankan untuk beralih strategi penyimpanan \textit{cache}.
+	\begin{itemize}
+		\item \textbf{Tindakan}: Mengganti mekanisme Nginx \textit{reverse proxy caching} dengan \textit{application-side caching} atau \textit{distributed caching} menggunakan Redis agar data \textit{cache} dapat diakses secara terpusat oleh seluruh \textit{instance} layanan.
+		\item \textbf{Referensi}: Dokumentasi Redis (\url{https://redis.io/docs/latest/}).
+	\end{itemize}
+
+	\item \textbf{Analisis Mendalam Pemanfaatan Sumber Daya (\textit{Resource Utilization})} \\
+	Penelitian ini berfokus pada metrik eksternal seperti \textit{response time}. Penelitian selanjutnya perlu meninjau metrik internal seperti CPU \textit{cycles}, \textit{memory throughput}, dan \textit{I/O wait} untuk memahami korelasi antara \textit{caching} dengan efisiensi sistem secara granular.
+	\begin{itemize}
+		\item \textbf{Tindakan}: Menggunakan \textit{observability stack} seperti \textbf{Prometheus} dan \textbf{Grafana} atau \textbf{AWS CloudWatch} untuk memvisualisasikan saturasi sumber daya. Hal ini akan membantu validasi aspek \textit{Green Computing} dan efisiensi biaya infrastruktur.
+		\item \textbf{Referensi}: Metodologi analisis performa sistem (\textit{USE Method}) oleh \cite{gregg2020systems}.
+	\end{itemize}
+\end{enumerate}

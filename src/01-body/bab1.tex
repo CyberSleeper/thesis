@@ -1,0 +1,128 @@
+%-----------------------------------------------------------------------------%
+\chapter{\babSatu}
+\label{bab:1}
+%-----------------------------------------------------------------------------%
+Pada bab ini, akan dijelaskan tentang latar belakang dan permasalahan yang diselesaikan pada penelitian ini.
+
+
+%-----------------------------------------------------------------------------%
+\section{Latar Belakang}
+\label{sec:latarBelakang}
+%-----------------------------------------------------------------------------%
+Dalam ekosistem \textit{software engineering} modern, \textit{Software Product Line Engineering (SPLE)} menawarkan metode efisien untuk mengelola dan menghasilkan aplikasi dengan kustomisasi massal \citep{pohl2005software}. Fokus utama SPLE tidak hanya pada fungsionalitas, tetapi juga pada bagaimana variasi produk dapat memenuhi persyaratan non-fungsional (\textit{Non-Functional Requirements} atau NFR) yang beragam. \textit{Framework} PRICES-IDE, yang dikembangkan oleh Laboratorium \textit{Reliable Software Engineering} (RSE) Fasilkom UI, menjadi platform utama dalam menerapkan SPLE untuk menghasilkan produk berupa \textit{website} secara otomatis dari model diagram.
+
+Tantangan besar dalam PRICES-IDE secara historis terletak pada fase \textit{deployment}. Penelitian sebelumnya oleh \cite{rikza:2025} berhasil menjawab tantangan ini dengan membangun fondasi otomatisasi \textit{deployment} ke lingkungan \textit{cloud} dan \textit{on-premise}. Kontribusi utama penelitian ini adalah menciptakan alur kerja \textit{deployment} yang terintegrasi menggunakan Terraform, memungkinkan produk SPL untuk di-\textit{provision} secara otomatis. Namun, mekanisme ini berfokus pada aspek fungsional \textit{deployment} (memastikan aplikasi berhasil berjalan), dan belum menyertakan strategi optimisasi performa pada level infrastruktur. Infrastruktur yang dihasilkan bersifat standar, yang rentan terhadap masalah kinerja saat menghadapi beban nyata.
+
+Di sisi lain, penelitian tingkat lanjut oleh \cite{saviero:2024} mencoba menangani aspek performa ini dengan menerjemahkan NFR \textit{Reliability} dan \textit{Performance} ke dalam variabilitas perangkat lunak (\textit{Deep Software Variability}). Salah satu temuan penting dari studinya pada kasus PRICES-IDE adalah bahwa strategi peningkatan performa melalui \textit{resource scaling} (seperti \textit{vertical scaling} VM) memiliki batas efektivitas (\textit{diminishing returns}) dan tidak selalu ekonomis. Selain itu, solusi alternatif pada level kode aplikasi (seperti modifikasi logika pengambilan data) sering kali bertentangan dengan prinsip efisiensi SPLE yang bertujuan meminimalkan biaya kustomisasi berulang pada fase \textit{Application Engineering} \citep{pohl2005software}.
+
+Oleh karena itu, diperlukan strategi optimisasi yang lebih seimbang. Strategi ini tidak boleh hanya mengandalkan peningkatan spesifikasi \textit{hardware} yang mahal, namun juga harus menghindari perubahan pada level kode aplikasi karena besarnya waktu pengembangan (\textit{development time}) yang dibutuhkan untuk melakukan kustomisasi pada setiap \textit{product line}.
+
+Lebih jauh lagi, dalam konteks SPLE, pemenuhan NFR seperti performa tidak dapat diperlakukan sebagai solusi universal. Kebutuhan infrastruktur dapat sangat bervariasi antar produk atau pengguna. Sebagai ilustrasi, pengguna yang telah mengadopsi solusi \textit{Content Delivery Network} (CDN) eksternal seperti Cloudflare sebagai gerbang utama infrastruktur \textit{cloud} mereka tidak lagi memerlukan lapisan \textit{caching} tambahan di level \textit{web server} atau aplikasi. Pemaksaan fitur \textit{caching} dalam skenario seperti ini justru akan menimbulkan redundansi yang tidak efisien. Oleh sebab itu, tantangan sebenarnya bukan hanya pada "bagaimana mengoptimalkan performa", melainkan "bagaimana menyediakan opsi optimisasi performa sebagai \textit{variability point} yang dapat dikonfigurasi sesuai kebutuhan spesifik pengguna", yang merupakan esensi utama dari \textit{software product line engineering}.
+
+Solusi yang ditawarkan penelitian ini adalah variabilitas infrastruktur melalui integrasi \textit{reverse proxy caching}. Namun, kontribusi utama penelitian ini tidak berhenti pada implementasi teknis semata, melainkan menitikberatkan pada \textbf{evaluasi eksperimental yang komprehensif}. Penelitian ini dirancang untuk membuktikan efektivitas solusi melalui serangkaian pengujian beban yang ketat, analisis skalabilitas menggunakan model Regresi \textit{Power Law}, serta validasi statistik (T-Test dan Wilcoxon) untuk menjamin reliabilitas hasil. Dengan demikian, penelitian ini tidak hanya menjawab "bagaimana menerapkan \textit{caching}", tetapi secara ilmiah menjawab "seberapa signifikan dampak \textit{caching}" terhadap stabilitas dan performa produk SPL di lingkungan produksi.
+
+%-----------------------------------------------------------------------------%
+\section{Permasalahan}
+\label{sec:masalah}
+%-----------------------------------------------------------------------------%
+Meskipun PRICES-IDE memiliki fitur otomatisasi generasi dan \textit{deployment} produk SPL yang terus berkembang, alur kerja yang ada saat ini belum secara eksplisit mendukung optimisasi performa. Skrip \textit{deployment} otomatis yang dikembangkan telah berhasil menyederhanakan proses, namun belum menyertakan konfigurasi untuk teknik peningkatan performa seperti \textit{caching}. Akibatnya, setiap \textit{request} dari pengguna akan selalu diteruskan ke aplikasi, yang dapat membebani server dan \textit{database}, terutama untuk data yang jarang berubah. Hal ini dapat menyebabkan degradasi performa seiring dengan meningkatnya jumlah pengguna atau volume data.
+
+%-----------------------------------------------------------------------------%
+\subsection{Definisi Permasalahan}
+\label{sec:definisiMasalah}
+%-----------------------------------------------------------------------------%
+Berikut ini adalah rumusan permasalahan dari penelitian yang dilakukan:
+\begin{enumerate}
+	\item Bagaimana menambahkan konfigurasi \textit{caching} ke dalam skrip \textit{deployment} otomatis sebagai bagian dari alur kerja terintegrasi untuk meningkatkan performa aplikasi yang di-\textit{deploy}?
+	\item Seberapa efektif implementasi \textit{caching} dalam meningkatkan metrik performa seperti waktu respons dan skor APDEX pada berbagai skenario beban?
+\end{enumerate}
+
+%-----------------------------------------------------------------------------%
+\subsection{Batasan Permasalahan}
+\label{sec:batasanMasalah}
+%-----------------------------------------------------------------------------%
+Penelitian ini memiliki batasan-batasan sebagai berikut untuk menjaga fokus dan ruang lingkup:
+\begin{enumerate}
+ 	\item Penelitian ini secara eksklusif berfokus pada integrasi untuk \textit{platform} PRICES-IDE dan tidak mencakup \textit{framework} SPLE lainnya. Mekanisme \textit{deployment} otomatis memanfaatkan teknologi \texttt{Terraform} untuk \textit{provisioning} serta \texttt{Systemd} untuk menjalankan aplikasi.
+ 	\item Implementasi optimisasi terbatas pada penambahan konfigurasi \textit{caching} dasar di \texttt{Nginx} pada level infrastruktur. Penelitian ini tidak melakukan modifikasi pada kode sumber aplikasi untuk optimisasi (misalnya, implementasi \textit{pagination}) dan tidak melakukan \textit{tuning} performa \textit{caching} secara mendalam. Batasan ini ditetapkan karena PRICES-IDE merupakan \textit{framework} berbasis \textit{code generation}, sehingga modifikasi manual pada kode sumber aplikasi tidak disarankan agar konsistensi antara model dan kode tetap terjaga, serta untuk menguji efektivitas optimisasi yang murni berbasis infrastruktur.
+	\item Penelitian ini hanya menguji \textit{deployment} untuk arsitektur monolitik.
+\end{enumerate}
+
+
+%-----------------------------------------------------------------------------%
+\section{Tujuan Penelitian}
+\label{sec:tujuan}
+%-----------------------------------------------------------------------------%
+Berdasarkan latar belakang dan permasalahan yang telah dipaparkan, penelitian ini memiliki tujuan sebagai berikut:
+\begin{enumerate}
+	\item Menambahkan dukungan konfigurasi \textit{caching} ke dalam skrip \textit{deployment} otomatis sebagai bagian dari alur kerja terintegrasi untuk meningkatkan potensi performa aplikasi yang di-\textit{deploy}.
+	\item Mengevaluasi efektivitas implementasi \textit{caching} dalam meningkatkan performa aplikasi melalui serangkaian pengujian beban (\textit{load testing}).
+\end{enumerate}
+
+
+%-----------------------------------------------------------------------------%
+\section{Manfaat Penelitian}
+\label{sec:manfaat}
+%-----------------------------------------------------------------------------%
+Penelitian ini diharapkan memberikan beberapa manfaat signifikan bagi pengguna \textit{framework} PRICES-IDE dan pengembangan \textit{Software Product Line} (SPL) secara umum:
+\begin{enumerate}
+	\item Penambahan konfigurasi \textit{caching} ke dalam alur \textit{deployment} otomatis memberikan fondasi untuk meningkatkan waktu respons dan mengurangi beban server aplikasi, terutama untuk \textit{REST API}, tanpa memerlukan modifikasi kode aplikasi.
+	\item Hasil evaluasi performa dari penelitian ini dapat memberikan bukti kuantitatif mengenai dampak positif \textit{caching}, yang dapat menjadi justifikasi untuk mengadopsi praktik ini secara lebih luas dalam pengembangan aplikasi menggunakan PRICES-IDE.
+	\item Dengan menyediakan mekanisme \textit{deployment} yang tidak hanya otomatis tetapi juga berorientasi pada performa, penelitian ini meningkatkan nilai dari \textit{framework} PRICES-IDE sebagai solusi \textit{end-to-end} untuk pengembangan SPL.
+\end{enumerate}
+
+
+%-----------------------------------------------------------------------------%
+\section{Posisi Penelitian}
+\label{sec:posisiPenelitian}
+%-----------------------------------------------------------------------------%
+
+Berdasarkan tinjauan terhadap penelitian-penelitian sebelumnya, penelitian ini menempatkan diri sebagai pelengkap dan penyempurna dari ekosistem \textit{deployment} PRICES-IDE.
+
+\begin{enumerate}
+    \item \textbf{Merespons Temuan \cite{saviero:2024}:} Penelitian \cite{saviero:2024} mengidentifikasi bahwa isu performa utama terletak pada pengambilan data besar dan menyarankan implementasi \textit{pagination}. Namun, penerapan \textit{pagination} memiliki kelemahan fundamental dalam konteks \textit{Software Product Line} (SPL) berbasis \textit{code generation}, pendekatan ini bersifat mengharuskan perubahan manual pada kode setiap varian produk yang dihasilkan. Penelitian ini mengusulkan \textbf{\textit{Reverse Proxy Caching}} sebagai solusi alternatif untuk masalah yang sama. Berbeda dengan \textit{pagination}, \textit{caching} bekerja pada level infrastruktur, sehingga dapat diterapkan secara universal ke semua produk SPL tanpa perlu memodifikasi satu baris pun kode aplikasi.
+    
+    \item \textbf{Melengkapi Karya \cite{rikza:2025}:} Penelitian \cite{rikza:2025} berfokus pada \textbf{konstruksi} alat otomatisasi \textit{deployment}. Penelitian ini memperluas karya tersebut ke ranah \textbf{validasi empiris}. Jika \cite{rikza:2025} menjawab tantangan "bagaimana cara men-\textit{deploy} produk SPL ke \textit{cloud} secara otomatis", penelitian ini menjawab tantangan "bagaimana menjamin dan membuktikan secara kuantitatif bahwa produk yang di-\textit{deploy} tersebut memiliki performa yang optimal dan skalabel".
+\end{enumerate}
+    
+Dengan demikian, posisi penelitian ini adalah mengisi kesenjangan antara rekomendasi teoritis dari \cite{saviero:2024} dan kapabilitas teknis dari \cite{rikza:2025}, melalui pendekatan eksperimental yang mendalam untuk membuktikan efektivitas \textit{infrastructure-level optimization}.
+
+%-----------------------------------------------------------------------------%
+\section{Langkah Penelitian}
+\label{sec:langkahPenelitian}
+%-----------------------------------------------------------------------------%
+Penelitian ini dilakukan melalui metodologi yang terstruktur untuk memastikan tujuan penelitian tercapai secara sistematis. Berikut adalah langkah-langkah utama yang dilakukan:
+\begin{enumerate}
+    \item \textbf{Studi Literatur}: Tahap awal difokuskan pada pemahaman mendalam terhadap alur kerja \textit{deployment} otomatis dan tinjauan teknis mengenai implementasi serta konfigurasi \textit{caching} pada \texttt{Nginx} sebagai \textit{reverse proxy}.
+
+    \item \textbf{Analisis dan Reproduksi Baseline}: Melakukan persiapan lingkungan kerja dengan menginstal \textit{plugin} \texttt{PRICES-IDE} dan menjalankan satu siklus \textit{deployment} tanpa modifikasi. Tujuannya adalah untuk menetapkan \textit{baseline} fungsional dan memvalidasi bahwa lingkungan telah terkonfigurasi dengan benar.
+
+    \item \textbf{Implementasi Fitur Caching}: Menambahkan fitur optimisasi performa dengan memodifikasi templat konfigurasi \texttt{Nginx} dalam skrip \textit{deployment}. Langkah ini mencakup penambahan direktif \textit{caching} dan memastikan direktori \textit{cache} dibuat secara otomatis di server target.
+
+    \item \textbf{Pengujian Fungsional dan Evaluasi}: Melakukan validasi untuk memastikan fitur \textit{caching} berfungsi sesuai rancangan.
+
+    \item \textbf{Eksperimen dan Analisis Performa}: Merancang dan melaksanakan serangkaian pengujian beban untuk mengukur dampak \textit{caching} pada metrik performa seperti waktu respons dan skor APDEX, serta menganalisis hasilnya.
+\end{enumerate}
+
+%-----------------------------------------------------------------------------%
+\section{Sistematika Penulisan}
+\label{sec:sistematikaPenulisan}
+%-----------------------------------------------------------------------------%
+Sistematika penulisan laporan adalah sebagai berikut:
+\begin{itemize}
+	\item Bab 1 \babSatu \\
+		Bab ini mencakup latar belakang, cakupan penelitian, dan pendefinisian masalah.
+	\item Bab 2 \babDua \\
+		Bab ini mencakup pemaparan terminologi dan teori yang terkait dengan penelitian berdasarkan hasil tinjauan pustaka yang telah digunakan, sekaligus memperlihatkan kaitan teori dengan penelitian.
+	\item Bab 3 \babTiga \\
+		Bab ini mencakup penjelasan mengenai metodologi penelitian yang digunakan untuk mencapai tujuan penelitian.
+	\item Bab 4 \babEmpat \\
+		Bab ini mencakup rancangan lingkungan eksperimen yang digunakan untuk menguji hipotesis penelitian. Bab ini
+		penting untuk memastikan eksperimen yang dilakukan valid dan dapat diulang
+	\item Bab 5 \babLima \\
+		Bab ini mencakup proses implementasi serta eksperimen yang dilakukan untuk menguji hipotesis penelitian.
+	\item Bab 6 \babEnam \\
+		Bab ini mencakup analisis dan pembahasan terhadap hasil eksperimen yang telah dilakukan.
+	\item Bab 7 \kesimpulan \\
+		Bab ini mencakup kesimpulan akhir penelitian dan saran untuk pengembangan berikutnya.
+\end{itemize}

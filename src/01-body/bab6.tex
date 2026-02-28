@@ -1,0 +1,481 @@
+\chapter{\babEnam}
+\label{bab:6}
+%-----------------------------------------------------------------------------%
+Bab ini menyajikan analisis mendalam terhadap hasil eksperimen yang telah dilakukan, mengeksplorasi 
+implikasi temuan untuk praktik \textit{deployment} aplikasi \textit{web}, dan mengevaluasi pencapaian 
+tujuan penelitian.
+
+%-----------------------------------------------------------------------------%
+\section{Analisis Dampak Caching terhadap Performa}
+\label{sec:analisisDampakCaching}
+%-----------------------------------------------------------------------------%
+
+Analisis dilakukan untuk memahami faktor-faktor yang memengaruhi efektivitas \textit{caching} dan bagaimana dampaknya terhadap berbagai metrik performa. Analisis ini juga membandingkan hasil dari dua skenario beban: \textbf{\textit{Stable Load} (5 VUs)} dan \textbf{\textit{Peak Load} (50 VUs)}.
+
+%-----------------------------------------------------------------------------%
+\subsection{Analisis \textit{Response Time}}
+\label{subsec:analisisResponseTime}
+%-----------------------------------------------------------------------------%
+
+Dari data eksperimen, terlihat pola yang jelas mengenai hubungan antara ukuran \textit{payload} dan 
+efektivitas \textit{caching}. Untuk mempermudah analisis, Gambar \ref{fig:avg_response_time_stable} dan \ref{fig:avg_response_time_stress} menyajikan perbandingan visual dari waktu respons rata-rata pada kedua skenario beban.
+
+\begin{figure}[h!]
+	\centering
+	\includegraphics[width=\textwidth]{assets/pics/stable/avg_response_time.png}
+	\caption{Perbandingan Waktu Respons Rata-rata pada Skenario \textit{Stable Load} (5 VUs)}
+	\label{fig:avg_response_time_stable}
+\end{figure}
+
+\subsubsection{Analisis pada \textit{Stable Load} (5 VUs)}
+Seperti yang ditunjukkan pada Gambar \ref{fig:avg_response_time_stable}, pada kondisi beban stabil, implementasi \textit{caching} memberikan dampak performa yang cukup signifikan:
+\begin{enumerate}
+    \item \textbf{Efektivitas \textit{Cache HIT}}: Untuk kedua \textit{endpoint}, skenario \textit{Cache HIT} (garis hijau) secara konsisten menunjukkan waktu respons yang sangat rendah. Waktu respons tetap berada di bawah 100ms bahkan pada \textit{payload} terbesar, membuktikan bahwa penyajian data dari \textit{cache} sangat efisien. Namun, terdapat perbedaan perilaku antara kedua \textit{endpoint}:
+    \begin{itemize}
+        \item Pada \texttt{Automatic Endpoint} (CPU-bound), waktu respons hampir datar, menunjukkan bahwa ukuran \textit{payload} tidak signifikan memengaruhi waktu pengiriman data dari \textit{cache}.
+        \item Sebaliknya, pada \texttt{Income Endpoint} (I/O-bound), waktu respons untuk \texttt{Cache HIT} tetap menunjukkan tren peningkatan yang landai seiring bertambahnya ukuran \textit{payload}. Hal ini wajar terjadi karena, meskipun respons disajikan dari \textit{cache} tanpa membebani server aplikasi, pengiriman data berukuran besar (misalnya, puluhan ribu \textit{records}) dari server \texttt{Nginx} ke klien tetap membutuhkan waktu untuk transfer data melalui jaringan (latensi I/O dan jaringan). Semakin besar data, semakin lama waktu yang dibutuhkan untuk mentransfernya.
+    \end{itemize}
+
+    \item \textbf{Perilaku \textit{No Cache} dan \textit{Cache MISS}}: Garis \textit{No Cache} (merah) dan \textit{Cache MISS} (oranye) menunjukkan tren yang hampir identik dan meningkat secara linear seiring dengan bertambahnya ukuran \textit{payload}. Ini mengonfirmasi bahwa ketika \textit{cache} tidak ada atau tidak dapat digunakan, beban penuh dari setiap \textit{request} diteruskan ke server aplikasi. Pada \textit{endpoint} \texttt{Income}, yang bersifat I/O-bound, peningkatannya sangat prediktif. Sementara itu, pada \textit{endpoint} \texttt{Automatic}, yang bersifat CPU-bound, fluktuasi waktu respons lebih terlihat, namun trennya tetap meningkat.
+
+    \item \textbf{Performa \textit{Cache MISS} vs \textit{No Cache}}: Berdasarkan data, performa skenario \textit{Cache MISS} terlihat sebanding atau bahkan sedikit lebih baik dibandingkan \textit{No Cache} pada beberapa kasus. Hal ini menarik karena secara teoritis \textit{Cache MISS} memiliki overhead tambahan (penulisan ke disk). Namun, data menunjukkan bahwa overhead tersebut dapat diabaikan (\textit{negligible}) atau tertutupi oleh efisiensi manajemen koneksi Nginx saat fitur caching aktif. Ini membuktikan bahwa mengaktifkan caching aman dilakukan karena tidak memberikan penalti performa yang signifikan saat terjadi \textit{cache miss}.
+\end{enumerate}
+
+\begin{figure}[h!]
+	\centering
+	\includegraphics[width=\textwidth]{assets/pics/stress/avg_response_time.png}
+	\caption{Perbandingan Waktu Respons Rata-rata pada Skenario \textit{Peak Load} (50 VUs)}
+	\label{fig:avg_response_time_stress}
+\end{figure}
+
+\subsubsection{Analisis pada \textit{Peak Load} (50 VUs)}
+Pada skenario beban tinggi (Gambar \ref{fig:avg_response_time_stress}), manfaat \textit{caching} menjadi semakin krusial:
+\begin{enumerate}
+    \item \textbf{Stabilitas \textit{Cache HIT}}: Bahkan di bawah tekanan 50 VUs, skenario \textit{Cache HIT} tetap menunjukkan performa yang luar biasa stabil. Waktu respons sedikit meningkat dibandingkan pada beban stabil, namun tetap berada pada level yang sangat rendah dan dapat diterima. Ini menunjukkan bahwa \textit{caching} pada level \textit{reverse proxy} sangat efektif dalam melindungi server aplikasi dari lonjakan trafik untuk data yang dapat di-\textit{cache}.
+
+    \item \textbf{Degradasi Performa Tanpa \textit{Cache}}: Skenario \textit{No Cache} dan \textit{Cache MISS} mengalami degradasi performa yang signifikan pada beban tinggi. Waktu respons meningkat secara eksponensial, mencapai hampir 10 detik pada \textit{payload} terbesar. Hal ini menunjukkan bahwa tanpa \textit{caching}, server aplikasi menjadi \textit{bottleneck} dan tidak mampu menangani beban konkuren yang tinggi, yang akan berdampak langsung pada pengalaman pengguna yang sangat buruk.
+
+    \item \textbf{Pentingnya Caching untuk Skalabilitas}: Perbandingan antara kedua skenario beban membuktikan bahwa \textit{caching} bukan hanya tentang mempercepat \textit{request} individual, tetapi juga merupakan strategi kunci untuk meningkatkan skalabilitas dan ketahanan sistem. Dengan \textit{caching}, aplikasi mampu melayani lebih banyak pengguna secara bersamaan tanpa memerlukan penambahan sumber daya infrastruktur yang signifikan.
+\end{enumerate}
+
+Secara keseluruhan, analisis visual dari kedua grafik ini secara meyakinkan menunjukkan bahwa implementasi \textit{caching} adalah strategi optimisasi yang sangat efektif, baik dalam kondisi operasional stabil maupun saat menghadapi beban puncak.
+
+%-----------------------------------------------------------------------------%
+\subsection{Analisis Stabilitas dan Variabilitas Respons}
+\label{subsec:analisisStabilitas}
+%-----------------------------------------------------------------------------%
+
+Selain waktu respons rata-rata, stabilitas performa merupakan metrik krusial dalam menentukan \textit{Quality of Service}. Variabilitas yang tinggi (\textit{jitter}) dapat menyebabkan pengalaman pengguna yang tidak konsisten. Untuk menganalisis hal ini, digunakan metrik \textit{Coefficient of Variation} (CV) yang dinormalisasi dalam bentuk \textit{heatmap} untuk memudahkan identifikasi pola variabilitas.
+
+\subsubsection{Variabilitas pada \textit{Stable Load}}
+
+Gambar \ref{fig:cv_stable} menampilkan \textit{heatmap} variabilitas respons pada kondisi beban stabil.
+
+\begin{figure}[h!]
+	\centering
+	\includegraphics[width=\textwidth]{assets/pics/stable/coefficient_variation_stable.png}
+	\caption{\textit{Heatmap Coefficient of Variation} (CV\%) pada \textit{Stable Load}}
+	\label{fig:cv_stable}
+\end{figure}
+
+Pada kondisi beban stabil, terlihat bahwa:
+\begin{itemize}
+    \item \textbf{Konsistensi Tinggi pada \textit{Cache HIT}}: Warna hijau pekat pada baris \textit{Cache HIT} di kedua \textit{endpoint} menunjukkan CV yang sangat rendah ($<$ 5\%). Ini menandakan waktu respons yang sangat deterministik.
+    \item \textbf{Variabilitas Rendah pada \textit{No Cache}}: Meskipun lebih lambat, skenario \textit{No Cache} juga menunjukkan variabilitas yang relatif rendah (hijau muda) pada beban stabil, mengindikasikan bahwa server belum mengalami \textit{resource saturation}.
+\end{itemize}
+
+\subsubsection{Variabilitas pada \textit{Peak Load}}
+
+Dampak \textit{caching} terhadap stabilitas menjadi sangat kontras pada kondisi beban puncak, seperti ditunjukkan pada Gambar \ref{fig:cv_stress}.
+
+\begin{figure}[h!]
+	\centering
+	\includegraphics[width=\textwidth]{assets/pics/stress/coefficient_variation_stress.png}
+	\caption{\textit{Heatmap Coefficient of Variation} (CV\%) pada \textit{Peak Load}}
+	\label{fig:cv_stress}
+\end{figure}
+
+\begin{itemize}
+    \item \textbf{Degradasi Stabilitas Tanpa \textit{Cache}}: Area berwarna merah pada skenario \textit{No Cache} dan \textit{Cache MISS} menunjukkan lonjakan variabilitas yang ekstrem. CV mencapai angka di atas 50\% bahkan mendekati 100\% pada beberapa kasus. Ini berarti pengguna tidak hanya mengalami respons lambat, tetapi juga sangat tidak dapat diprediksi—satu \textit{request} bisa cepat, sementara \textit{request} berikutnya sangat lambat.
+    \item \textbf{Stabilitas Absolut dengan \textit{Cache}}: Baris \textit{Cache HIT} tetap berwarna hijau pekat di seluruh ukuran \textit{payload}. Hal ini membuktikan bahwa \textit{caching} mampu mengisolasi pengguna dari fluktuasi performa \textit{backend}, memberikan pengalaman yang konsisten bahkan saat sistem sedang di bawah tekanan berat.
+\end{itemize}
+
+%-----------------------------------------------------------------------------%
+\subsection{Analisis APDEX dan User Experience}
+\label{subsec:analisisApdexUserExperience}
+%-----------------------------------------------------------------------------%
+
+\textit{Application Performance Index} (APDEX) digunakan untuk mengukur kepuasan pengguna terhadap performa aplikasi. Skor APDEX berkisar dari 0 hingga 1, dengan kategori:
+\begin{itemize}
+    \item \textbf{Excellent} (0.94 - 1.00): Pengguna sangat puas.
+    \item \textbf{Good} (0.85 - 0.93): Pengguna puas.
+    \item \textbf{Fair} (0.70 - 0.84): Pengguna cukup puas.
+    \item \textbf{Poor} (0.50 - 0.69): Pengguna kurang puas.
+    \item \textbf{Unacceptable} (0.00 - 0.49): Pengguna tidak puas.
+\end{itemize}
+
+Analisis APDEX dilakukan pada dua kondisi beban: \textit{Stable Load} dan \textit{Peak Load}.
+
+\subsubsection{Analisis APDEX pada \textit{Stable Load}}
+
+Gambar \ref{fig:apdexStable} menunjukkan visualisasi skor APDEX pada kondisi beban stabil (5 VUs).
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=\textwidth]{assets/pics/stable/apdex.png}
+    \caption{Perbandingan Skor APDEX pada \textit{Stable Load} (5 VUs)}
+    \label{fig:apdexStable}
+\end{figure}
+
+Pada kondisi beban stabil, aplikasi menunjukkan performa yang sangat baik di hampir seluruh skenario:
+\begin{itemize}
+    \item \textbf{\textit{Cache HIT}}: Mempertahankan skor sempurna \textbf{1.00} untuk semua ukuran \textit{payload} pada kedua \textit{endpoint}.
+    \item \textbf{\textit{No Cache} \& \textit{Cache MISS}}: Masih menunjukkan performa \textit{Excellent} hingga \textit{payload} menengah. Penurunan minor baru terlihat pada \textit{payload} terbesar (32.000 \textit{records}), dengan skor yang turun sedikit ke kisaran 0.95-0.99 untuk \textit{endpoint} Income dan 0.96-0.98 untuk Automatic.
+\end{itemize}
+Hal ini mengindikasikan bahwa pada beban rendah, server aplikasi masih mampu menangani permintaan dengan baik bahkan tanpa bantuan \textit{cache}, meskipun \textit{cache} tetap memberikan latensi terendah.
+
+\subsubsection{Analisis APDEX pada \textit{Peak Load}}
+
+Dampak \textit{caching} menjadi sangat krusial pada kondisi beban puncak (50 VUs), seperti yang ditunjukkan pada Gambar \ref{fig:apdexPeak}.
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=\textwidth]{assets/pics/stress/apdex.png}
+    \caption{Perbandingan Skor APDEX pada \textit{Peak Load} (50 VUs)}
+    \label{fig:apdexPeak}
+\end{figure}
+
+Pada kondisi ini, terjadi divergensi performa yang ekstrem:
+\begin{itemize}
+    \item \textbf{\textit{Cache HIT}}: Tetap mempertahankan skor \textbf{1.00} (Excellent) secara konsisten di seluruh variasi \textit{payload}. Hal tersebut membuktikan bahwa dengan \textit{caching}, pengalaman pengguna tidak terpengaruh oleh lonjakan beban maupun besarnya ukuran data yang diminta.
+    \item \textbf{\textit{No Cache} \& \textit{Cache MISS}}: Mengalami degradasi performa yang signifikan seiring bertambahnya ukuran \textit{payload}.
+    \begin{itemize}
+        \item Pada \textit{endpoint} \textbf{Income} (I/O-bound), skor menurun drastis hingga \textbf{0.134} (Unacceptable) pada \textit{payload} 32.000.
+        \item Pada \textit{endpoint} \textbf{Automatic} (CPU-bound), skor juga jatuh ke level \textbf{0.233} (Unacceptable).
+    \end{itemize}
+\end{itemize}
+
+Hasil ini menegaskan bahwa tanpa \textit{caching}, aplikasi tidak dapat memberikan pengalaman pengguna yang layak pada saat beban tinggi, terutama untuk data yang besar. Implementasi \textit{caching} berhasil mengubah status pengalaman pengguna dari "Unacceptable" menjadi "Excellent".
+
+%-----------------------------------------------------------------------------%
+\subsection{Analisis Perbandingan Antar \textit{Endpoint}}
+\label{subsec:analisisPerbandinganEndpoint}
+%-----------------------------------------------------------------------------%
+
+Perbandingan antara \textit{Income endpoint} dan \textit{Automatic Report endpoint} menunjukkan:
+
+\begin{enumerate}
+    \item \textbf{Income Endpoint}:
+    \begin{itemize}
+        \item Mendapat manfaat besar dari \textit{caching} karena \textit{payload} yang besar.
+        \item Peningkatan performa lebih signifikan pada \textit{payload} besar.
+    \end{itemize}
+    
+    \item \textbf{Automatic Report Endpoint}:
+    \begin{itemize}
+        \item Juga mendapat manfaat signifikan dari \textit{caching}.
+        \item Overhead komputasi agregasi data membuat \textit{cache hit} sangat berharga.
+    \end{itemize}
+\end{enumerate}
+
+%-----------------------------------------------------------------------------%
+\subsection{Analisis Speedup Factor}
+\label{subsec:analisisSpeedupFactor}
+%-----------------------------------------------------------------------------%
+
+\textit{Speedup factor} dihitung sebagai rasio \textit{response time} \textit{No Cache} terhadap \textit{Cache HIT}:
+
+\begin{equation}
+\text{Speedup Factor} = \frac{\text{Response Time}_{\text{\textit{No Cache}}}}{\text{Response Time}_{\text{\textit{Cache HIT}}}}
+\end{equation}
+
+Berdasarkan data eksperimen yang divisualisasikan pada Gambar \ref{fig:speedup_stable} dan \ref{fig:speedup_stress}, \textit{speedup factor} bervariasi tergantung pada jenis \textit{endpoint} dan kondisi beban.
+
+\begin{figure}[h!]
+	\centering
+	\includegraphics[width=\textwidth]{assets/pics/stable/speedup_factor_stable.png}
+	\caption{Speedup Factor pada Skenario \textit{Stable Load} (5 VUs)}
+	\label{fig:speedup_stable}
+\end{figure}
+
+\begin{figure}[h!]
+	\centering
+	\includegraphics[width=\textwidth]{assets/pics/stress/speedup_factor_stress.png}
+	\caption{Speedup Factor pada Skenario \textit{Peak Load} (50 VUs)}
+	\label{fig:speedup_stress}
+\end{figure}
+
+\begin{itemize}
+    \item \textbf{Income Endpoint (I/O-bound)}: Pada beban puncak dengan \textit{payload} 32.000 \textit{records}, \textit{speedup factor} mencapai \textbf{413x} (9.685 ms vs 23 ms).
+    \item \textbf{Automatic Endpoint (CPU-bound)}: Peningkatan lebih dramatis terlihat pada \textit{endpoint} ini, dengan \textit{speedup factor} mencapai lebih dari \textbf{4.700x} (3.856 ms vs 0,82 ms) pada beban puncak. Angka \textit{speedup factor} yang ekstrem ini dapat dijelaskan melalui prinsip \textit{Queuing Theory}. Pada skenario \textit{No Cache}, konkurensi tinggi pada \textit{endpoint} dengan komputasi berat menyebabkan utilisasi CPU mendekati titik jenuh (\textit{saturation point}). Dalam kondisi saturasi ini, waktu respons ($R$) didominasi oleh waktu tunggu dalam antrian ($W$) yang meningkat secara eksponensial, sebuah fenomena yang dikenal sebagai \textit{knee point} dalam kurva performa sistem \citep{gregg2020systems}. Implementasi \textit{caching} secara efektif memotong jalur eksekusi ke \textit{backend}, sehingga menghilangkan antrian pemrosesan sepenuhnya. Hal ini sejalan dengan temuan \cite{data2017optimizing} yang menyatakan bahwa penggunaan \textit{reverse proxy caching} mampu mereduksi beban CPU hingga 99\%, mengubah sistem yang sebelumnya \textit{CPU-bound} menjadi sistem yang hanya dibatasi oleh latensi jaringan.
+\end{itemize}
+
+Angka ini menunjukkan bahwa \textit{caching} tidak hanya memberikan peningkatan inkremental, tetapi mengubah karakteristik performa aplikasi secara fundamental, terutama di bawah beban tinggi.
+
+%-----------------------------------------------------------------------------%
+\subsection{Analisis Cost-Benefit}
+\label{subsec:analisisCostBenefit}
+%-----------------------------------------------------------------------------%
+
+Implementasi \textit{caching} memberikan \textit{benefit} yang signifikan dengan \textit{cost} yang minimal:
+
+\begin{enumerate}
+    \item \textbf{\textit{Storage Cost}}: Dengan konfigurasi \texttt{max\_size=1g}, biaya tambahan penyimpanan 
+    untuk \textit{cache} sangat kecil dibandingkan manfaat performa.
+    
+    \item \textbf{\textit{CPU and Memory Savings}}: Setiap \textit{cache hit} menghemat:
+    \begin{itemize}
+        \item Proses \textit{query} \textit{database}
+        \item Proses serialisasi data
+        \item Bandwidth jaringan antara \textit{database} dan aplikasi
+    \end{itemize}
+    
+    \item \textbf{\textit{Scalability Benefit}}: Dengan \textit{hit rate} 95-98\%, beban ke \textit{backend} 
+    berkurang drastis, memungkinkan sistem menangani lebih banyak \textit{concurrent users} dengan 
+    infrastruktur yang sama.
+\end{enumerate}
+
+%-----------------------------------------------------------------------------%
+\section{Analisis Generalisasi: Studi Kasus Webshop}
+\label{sec:analisisGeneralisasiWebshop}
+%-----------------------------------------------------------------------------%
+
+Bagian ini menyajikan perbandingan langsung antara \textit{endpoint} \texttt{/category/list} pada Webshop (Studi Kasus 2) dan \textit{endpoint} \texttt{/income/list} pada AMANAH (Studi Kasus 1). Kedua \textit{endpoint} ini memiliki karakteristik \textit{I/O-bound} yang serupa, sehingga perbandingan ini valid untuk menguji konsistensi performa lintas aplikasi.
+
+\subsection{Analisis \textit{Response Time}}
+
+Perbandingan waktu respons antara kedua aplikasi menunjukkan pola yang sangat identik:
+
+\begin{enumerate}
+    \item \textbf{\textit{Stable Load}}:
+    
+    Grafik pada Gambar \ref{fig:webshop_avg_resp_stable} memperlihatkan bahwa baik \textit{Category} maupun \textit{Income} menunjukkan peningkatan waktu respons linear pada skenario \textit{No Cache}, namun menjadi datar/konstan pada skenario \textit{Cache HIT} (warna hijau). Hal ini mengonfirmasi bahwa solusi \textit{caching} yang diterapkan efektif menekan latensi I/O secara universal, tidak hanya spesifik pada satu aplikasi saja.
+    
+    \begin{figure}[H]
+        \centering
+        \includegraphics[width=0.9\textwidth]{assets/pics/stable/category_avg_response_time.png}
+        \caption{Perbandingan \textit{Response Time} Webshop (Category) vs AMANAH (Income) pada \textit{Stable Load}}
+        \label{fig:webshop_avg_resp_stable}
+    \end{figure}
+
+    \item \textbf{\textit{Peak Load}}:
+    
+    Pada kondisi beban tinggi (Gambar \ref{fig:webshop_avg_resp_stress}), konsistensi ini semakin terlihat. Meskipun kedua aplikasi mengalami degradasi performa tanpa \textit{cache}, implementasi \textit{reverse proxy caching} berhasil menjaga stabilitas keduanya pada level yang sama.
+
+    \begin{figure}[H]
+        \centering
+        \includegraphics[width=0.9\textwidth]{assets/pics/stress/category_avg_response_time.png}
+        \caption{Perbandingan \textit{Response Time} Webshop (Category) vs AMANAH (Income) pada \textit{Peak Load}}
+        \label{fig:webshop_avg_resp_stress}
+    \end{figure}
+\end{enumerate}
+
+\subsection{Analisis APDEX Webshop vs AMANAH}
+
+Terkait kepuasan pengguna (APDEX), grafik berikut memberikan wawasan lebih lanjut:
+
+\begin{enumerate}
+    \item \textbf{\textit{Stable Load}}:
+    
+    Seperti terlihat pada Gambar \ref{fig:webshop_apdex_stable}:
+    \begin{itemize}
+        \item Kedua aplikasi menunjukkan kinerja "\textit{Excellent}" (skor $>$ 0.94) di hampir semua titik.
+        \item Webshop \texttt{Category} (garis oranye putus-putus) mulai menunjukkan sedikit penurunan skor (0.98) pada \textit{payload} maksimal, mirip dengan pola AMANAH \texttt{Income}.
+    \end{itemize}
+    
+    \begin{figure}[H]
+        \centering
+        \includegraphics[width=0.9\textwidth]{assets/pics/stable/category_apdex.png}
+        \caption{Perbandingan Skor APDEX Webshop (Category) vs AMANAH (Income) pada \textit{Stable Load}}
+        \label{fig:webshop_apdex_stable}
+    \end{figure}
+
+    \item \textbf{\textit{Peak Load}}:
+    
+    Seperti terlihat pada Gambar \ref{fig:webshop_apdex_stress}:
+    \begin{itemize}
+        \item \textbf{\textit{Cache HIT} (Hijau)}: Sempurna di angka 1.00 untuk kedua aplikasi, membuktikan bahwa \textit{latency} jaringan menjadi satu-satunya biaya waktu yang tersisa.
+        \item \textbf{\textit{No Cache} (Merah)}: Webshop (garis ungu putus-putus) mengalami penurunan skor lebih tajam dibandingkan AMANAH pada awal \textit{load} (10-100 payload), mengindikasikan bahwa aplikasi \textit{I/O bound} murni seperti Webshop lebih sensitif terhadap tekanan konkuren awal dibandingkan AMANAH yang mungkin memiliki sedikit overhead CPU. Namun, pada \textit{payload} besar, keduanya sama-sama jatuh ke status "\textit{Unacceptable}".
+    \end{itemize}
+
+    \begin{figure}[H]
+        \centering
+        \includegraphics[width=0.9\textwidth]{assets/pics/stress/category_apdex.png}
+        \caption{Perbandingan Skor APDEX Webshop (Category) vs AMANAH (Income) pada \textit{Peak Load}}
+        \label{fig:webshop_apdex_stress}
+    \end{figure}
+\end{enumerate}
+
+\subsection{Analisis Stabilitas}
+
+Visualisasi \textit{heatmap} mempertegas temuan stabilitas:
+
+\begin{enumerate}
+    \item \textbf{\textit{Stable Load}}:
+    
+    Dominasi warna hijau pada semua skenario (Gambar \ref{fig:webshop_cv_stable}) menunjukkan bahwa variabilitas respons masih terkendali. Baik Webshop maupun AMANAH memiliki profil \textit{jitter} yang rendah, artinya waktu respons relatif seragam.
+
+    \begin{figure}[H]
+        \centering
+        \includegraphics[width=0.9\textwidth]{assets/pics/stable/category_coefficient_variation.png}
+        \caption{Perbandingan Variabilitas (CV) Webshop (Category) vs AMANAH (Income) pada \textit{Stable Load}}
+        \label{fig:webshop_cv_stable}
+    \end{figure}
+
+    \item \textbf{\textit{Peak Load}}:
+    
+    Perbedaan kontras terlihat jelas pada Gambar \ref{fig:webshop_cv_stress}:
+    \begin{itemize}
+        \item \textbf{Skenario \textit{No Cache}}: Terlihat area merah gelap pada Webshop (sisi kiri grafik) yang menunjukkan CV sangat tinggi ($>$50\%), serupa dengan AMANAH. Ini menandakan ketidakstabilan parah; pengguna mungkin mengalami respons cepat atau sangat lambat secara acak (\textit{unpredictable}).
+        \item \textbf{Skenario \textit{Cache HIT}}: Area hijau solid di kedua sisi grafik perbandingan membuktikan bahwa \textit{caching} secara efektif "meratakan" variabilitas, memberikan pengalaman yang deterministik bagi pengguna akhir di kedua sistem.
+    \end{itemize}
+
+    \begin{figure}[H]
+        \centering
+        \includegraphics[width=0.9\textwidth]{assets/pics/stress/coefficient_variation_stress.png}
+        \caption{Perbandingan Variabilitas (CV) Webshop (Category) vs AMANAH (Income) pada \textit{Peak Load}}
+        \label{fig:webshop_cv_stress}
+    \end{figure}
+\end{enumerate}
+
+\subsection{Kesimpulan Generalisasi}
+\begin{enumerate}
+    \item \textbf{Konsistensi Pola Peningkatan}: Pada kedua aplikasi (AMANAH dan Webshop), kurva waktu respons untuk skenario \textit{Cache HIT} berbentuk datar (konstan) terhadap ukuran \textit{payload}, sementara \textit{No Cache} meningkat secara linear atau polinomial. Hal ini mengonfirmasi bahwa mekanisme \textit{caching} yang diimplementasikan bekerja secara agnostik terhadap domain bisnis aplikasi.
+    
+    \item \textbf{Validasi untuk Workload I/O-Bound}: Webshop merepresentasikan beban kerja \textit{read-heavy} yang tipikal pada industri \textit{e-commerce}. Keberhasilan mencapai skor APDEX sempurna (1.0) pada Webshop membuktikan bahwa solusi ini sangat relevan untuk diadopsi pada sistem informasi modern yang umumnya didominasi oleh operasi pembacaan data (\textit{read-intensive}).
+\end{enumerate}
+
+Temuan ini memperkuat klaim bahwa manfaat efisiensi yang ditawarkan oleh \textit{reverse proxy caching} tidak terbatas pada aplikasi AMANAH saja, melainkan dapat digeneralisasi untuk berbagai aplikasi berbasis PRICES-IDE yang memiliki karakteristik arsitektur serupa.
+
+%-----------------------------------------------------------------------------%
+\section{Keterbatasan Penelitian}
+\label{sec:keterbatasanPenelitian}
+%-----------------------------------------------------------------------------%
+
+Meskipun hasil eksperimen positif, terdapat beberapa keterbatasan yang perlu diperhatikan:
+
+\begin{enumerate}
+    \item \textbf{Cache Invalidation}: Implementasi saat ini menggunakan \textit{time-based invalidation} 
+    (TTL). Untuk data yang sering berubah, diperlukan mekanisme \textit{cache invalidation} yang lebih  
+    canggih.
+    
+    \item \textbf{\textit{Cold Start Problem}}: Performa optimal hanya tercapai setelah \textit{cache warm-up}. 
+    Pada kondisi awal atau setelah \textit{cache clear}, pengguna masih mengalami \textit{response time} 
+    yang lambat.
+    
+    \item \textbf{\textit{Storage Limitation}}: Ukuran \textit{cache} dibatasi oleh kapasitas disk. Untuk aplikasi 
+    dengan variasi \textit{query} yang sangat tinggi, diperlukan strategi \textit{cache eviction} yang lebih baik.
+    
+    \item \textbf{\textit{Testing Environment}}: Eksperimen dilakukan dalam lingkungan terkontrol dengan beban 
+    sintetis. Performa di lingkungan produksi dengan pola akses yang lebih kompleks mungkin berbeda.
+
+    \item \textbf{Analisis Sumber Daya Terbatas}: Fokus evaluasi penelitian ini adalah pada metrik performa eksternal (\textit{response time} dan APDEX). 
+    Analisis \textit{resource utilization} seperti CPU \textit{instruction cycles}, \textit{memory paging}, dan \textit{I/O wait} 
+    tidak dilakukan secara mendalam, sehingga korelasi granular antara hit rate dan penghematan sumber daya spesifik belum terpetakan sepenuhnya.
+\end{enumerate}
+
+%-----------------------------------------------------------------------------%
+\section{Evaluasi terhadap Tujuan Penelitian}
+\label{sec:evaluasiTujuanPenelitian}
+%-----------------------------------------------------------------------------%
+
+Bagian ini mengevaluasi sejauh mana penelitian ini mencapai tujuan yang telah ditetapkan.
+
+%-----------------------------------------------------------------------------%
+\subsection{Tujuan 1: Implementasi Caching}
+\label{subsec:tujuanSatuImplementasiCaching}
+%-----------------------------------------------------------------------------%
+
+\textbf{Tujuan}: Menambahkan dukungan konfigurasi \textit{caching} ke dalam skrip \textit{deployment} otomatis sebagai bagian dari alur kerja terintegrasi untuk meningkatkan potensi performa aplikasi yang di-\textit{deploy}.
+
+\textbf{Pencapaian}:
+\begin{itemize}
+    \item Konfigurasi \textit{caching} berhasil diimplementasikan pada \texttt{Nginx}
+    \item Otomatisasi pembuatan direktori \textit{cache} berhasil ditambahkan ke skrip \textit{deployment}
+    \item Pengujian fungsional memvalidasi bahwa \textit{cache} berfungsi dengan benar (menghasilkan \texttt{HIT} dan \texttt{MISS} sesuai skenario)
+\end{itemize}
+
+\textbf{Kesimpulan}: Tujuan pertama tercapai sepenuhnya.
+
+%-----------------------------------------------------------------------------%
+\subsection{Tujuan 2: Evaluasi Efektivitas Caching}
+\label{subsec:tujuanDuaEvaluasiCaching}
+%-----------------------------------------------------------------------------%
+
+\textbf{Tujuan}: Mengevaluasi efektivitas implementasi \textit{caching} dalam meningkatkan performa aplikasi melalui serangkaian pengujian beban.
+
+\textbf{Pencapaian}:
+\begin{itemize}
+    \item Eksperimen performa berhasil dilakukan pada tiga skenario utama (\textit{No Cache}, \textit{Cache MISS}, dan \textit{Cache HIT})
+    \item Peningkatan performa signifikan (hingga 4.700x \textit{speedup}) tervalidasi melalui eksperimen
+    \item APDEX \textit{score} terbukti meningkat dari kategori \textit{unacceptable} ke \textit{excellent} pada beban tinggi
+    \item Analisis kuantitatif menunjukkan penghematan waktu respons rata-rata lebih dari 9.600ms per \textit{request} pada \textit{payload} terbesar
+\end{itemize}
+
+\textbf{Kesimpulan}: Tujuan kedua tercapai sepenuhnya dengan hasil yang menunjukkan dampak positif yang sangat signifikan dari implementasi \textit{caching}.
+
+%-----------------------------------------------------------------------------%
+\section{Perbandingan dengan Penelitian Terkait}
+\label{sec:perbandinganPenelitianTerkait}
+%-----------------------------------------------------------------------------%
+
+Penelitian ini menempatkan diri dalam konteks pengembangan ekosistem PRICES-IDE dengan memperluas dan meningkatkan hasil karya penelitian sebelumnya:
+
+\subsection{Perbandingan dengan \cite{rikza:2025}}
+\begin{itemize}
+    \item \textbf{Penelitian Sebelumnya}: Fokus pada pembangunan fondasi otomatisasi \textit{deployment} (\textit{Infrastructure as Code}).
+    \item \textbf{Penelitian Ini}: Membangun di atas fondasi tersebut dengan menambahkan lapisan optimisasi performa (\textit{Reverse Proxy Caching}). Kontribusi utamanya adalah mengubah fokus dari sekadar "berhasil di-deploy" menjadi "berhasil di-deploy dengan performa tinggi dan \textit{scalable}", tanpa mengubah kode aplikasi.
+\end{itemize}
+
+\subsection{Perbandingan dengan \cite{saviero:2024}}
+\begin{itemize}
+    \item \textbf{Penelitian Sebelumnya}: Menemukan adanya batasan efektivitas (\textit{diminishing returns}) pada strategi \textit{Vertical Scaling} (penambahan CPU/RAM) saat menangani beban data yang besar pada PRICES-IDE. Saviero menyimpulkan bahwa sekadar menambah sumber daya fisik tidak lagi efektif untuk mengatasi \textit{bottleneck} performa tertentu.
+    \item \textbf{Penelitian Ini}: Membuktikan bahwa batasan performa yang diidentifikasi oleh Saviero dapat ditembus bukan dengan menambah sumber daya (\textit{Resource Change}), melainkan dengan mengubah arsitektur penyajian data (\textit{Architectural Change}). Implementasi \textit{caching} terbukti mampu memberikan peningkatan performa yang jauh lebih masif (hingga ribuan kali lipat) dibandingkan yang bisa dicapai oleh \textit{vertical scaling} termahal sekalipun, dengan biaya yang jauh lebih rendah.
+\end{itemize}
+
+%-----------------------------------------------------------------------------%
+\section{Ancaman terhadap Validitas}
+\label{sec:threatsToValidity}
+%-----------------------------------------------------------------------------%
+
+Dalam melakukan penelitian eksperimental, identifikasi terhadap faktor-faktor yang mungkin memengaruhi validitas hasil sangatlah krusial. Penulis mengidentifikasi beberapa ancaman terhadap validitas penelitian ini dan langkah-langkah mitigasi yang telah diambil.
+
+%-----------------------------------------------------------------------------%
+\subsection{Validitas Internal}
+\label{subsec:internalValidity}
+%-----------------------------------------------------------------------------%
+
+Validitas internal berkaitan dengan sejauh mana hasil eksperimen benar-benar disebabkan oleh perlakuan yang diberikan (implementasi \textit{caching}), bukan oleh faktor eksternal lainnya.
+\begin{enumerate}
+    \item \textbf{Lingkungan Eksperimen Sintetis}: Eksperimen dilakukan di lingkungan terkontrol menggunakan \textit{Virtual Machine} (VM) AWS dengan spesifikasi yang mungkin tidak sepenuhnya merepresentasikan kompleksitas lingkungan produksi nyata yang memiliki komponen jaringan lebih rumit.
+    \item \textbf{Beban Kerja Buatan (\textit{Synthetic Workload})}: Beban yang digunakan dalam pengujian di-\textit{generate} menggunakan alat \textit{load testing} K6. Meskipun skenario telah dirancang dengan variasi \textit{ramp-up} dan \textit{steady state}, pola akses ini mungkin tidak menangkap perilaku pengguna asli yang memiliki elemen ketidakpastian (\textit{randomness}).
+\end{enumerate}
+
+\textbf{Mitigasi}: Penulis memitigasi hal ini dengan merancang skenario pengujian yang mencakup berbagai kondisi, mulai dari beban stabil (5 VUs) hingga beban puncak (50 VUs), serta menggunakan data yang bervariasi dari ukuran kecil hingga besar untuk menyimulasikan berbagai kemungkinan kondisi operasional.
+
+%-----------------------------------------------------------------------------%
+\subsection{Validitas Eksternal}
+\label{subsec:externalValidity}
+%-----------------------------------------------------------------------------%
+
+Validitas eksternal berkaitan dengan sejauh mana hasil penelitian ini dapat digeneralisasi ke konteks yang lebih luas.
+\begin{enumerate}
+    \item \textbf{Ketergantungan pada PRICES-IDE}: Implementasi dilakukan secara spesifik pada arsitektur yang dihasilkan oleh PRICES-IDE. Struktur kode dan pola \textit{deployment} mungkin berbeda dengan \textit{framework} atau generator SPL lainnya, sehingga hasil ini mungkin tidak dapat langsung diterapkan pada sistem lain tanpa penyesuaian.
+    \item \textbf{Karakteristik Aplikasi}: Aplikasi yang diuji adalah aplikasi tipe CRUD (\textit{Create, Read, Update, Delete}) standar. Efektivitas teknik optimisasi ini mungkin berbeda jika diterapkan pada jenis aplikasi yang memiliki pola interaksi berbeda, seperti aplikasi \textit{real-time streaming} atau aplikasi pemrosesan gambar intensif.
+\end{enumerate}
+
+\textbf{Mitigasi}: Untuk meningkatkan generalisasi, penelitian ini tidak hanya menguji aplikasi AMANAH, tetapi juga melakukan validasi silang (\textit{cross-validation}) pada aplikasi kedua, yaitu \textbf{Webshop}. Pengujian pada Webshop mengonfirmasi bahwa pola peningkatan performa yang ditemukan bersifat konsisten lintas domain aplikasi, selama aplikasi tersebut memiliki karakteristik \textit{read-heavy} yang umum pada sistem berbasis web.
+
+%-----------------------------------------------------------------------------%
+\subsection{Validitas Konstruk}
+\label{subsec:constructValidity}
+%-----------------------------------------------------------------------------%
+
+Validitas konstruk memastikan bahwa instrumen pengukuran benar-benar mengukur apa yang seharusnya diukur.
+\begin{itemize}
+    \item \textbf{Pemilihan Metrik}: Fokus utama penelitian adalah pada \textit{Response Time} dan APDEX. Meskipun metrik ini representatif untuk pengalaman pengguna, mungkin terdapat aspek performa lain seperti \textit{resource contention} internal atau efisiensi memori di sisi JVM (\textit{Java Virtual Machine}) yang tidak tertangkap secara detail.
+\end{itemize}
+
+\textbf{Mitigasi}: Penulis melengkapi pengukuran waktu respons dengan analisis regresi \textit{Power Law}. Metode ini mampu memvalidasi perubahan perilaku sistem secara fundamental (dari sisi kompleksitas komputasi), sehingga dapat menjadi indikator yang valid untuk menyimpulkan efisiensi penggunaan sumber daya internal tanpa perlu melakukan pengukuran langsung (intrumentasi).
+
+%-----------------------------------------------------------------------------%

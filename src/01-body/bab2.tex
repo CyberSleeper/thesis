@@ -1,0 +1,305 @@
+%-----------------------------------------------------------------------------%
+\chapter{\babDua}
+\label{bab:2}
+%-----------------------------------------------------------------------------%
+
+Untuk memulai penelitian, dibutuhkan kerangka berpikir yang sesuai untuk permasalahan yang ingin dipecahkan.
+Untuk membentuk kerangka berpikir yang sesuai, perlu dikaitkan dengan hasil studi literatur yang telah dilakukan.
+Oleh karena itu, pada bab ini, akan dijelaskan hasil studi literatur yang telah dilakukan yang telah dikaitan dengan kerangka kerja untuk penelitian ini.
+
+
+%-----------------------------------------------------------------------------%
+\section{\textit{Software Product Line Engineering} (SPLE)}
+\label{sec:softwareProductLineEngineering}
+%-----------------------------------------------------------------------------%
+
+\textit{Software Product Line Engineering} (SPLE) adalah sebuah paradigma untuk mengembangkan sistem perangkat lunak secara 
+efisien untuk mengatasi tingginya biaya dan kompleksitas kustomisasi \citep{pohl2005software}. Pendekatan 
+ini berfokus pada pengembangan produk perangkat lunak yang berada dalam \textit{domain} yang sama, dengan produk-produk 
+tersebut memiliki serangkaian fitur yang mirip tetapi dapat disesuaikan untuk kebutuhan spesifik. Kunci dari SPLE 
+adalah pengelolaan \textit{commonality} (fitur atau karakteristik yang sama di seluruh produk) dan \textit{variability} (aspek 
+yang dapat diubah atau dikonfigurasi) secara sistematis.
+
+%-----------------------------------------------------------------------------%
+\section{PRICES-IDE}
+\label{sec:prices-ide}
+%-----------------------------------------------------------------------------%
+
+Penelitian ini berpusat pada PRICES-IDE, sebuah \textit{framework} yang dikembangkan oleh laboratorium \textit{Reliable Software 
+Engineering} (RSE) Fasilkom UI untuk pengembangan perangkat lunak berbasis \textit{web} dengan pendekatan SPLE (\cite{setyautami2023model}). PRICES-IDE 
+merupakan integrasi dari kumpulan \textit{tools} PRICES ke dalam Eclipse IDE dan dirancang untuk mempermudah pengembangan 
+SPL dari awal hingga akhir. \textit{Framework} ini secara penuh mengadopsi paradigma SPLE dan pendekatan \textit{feature-oriented}, 
+dengan proses pengembangan dimulai dari pemodelan visual (\textit{diagram editor}), transformasi model ke kode 
+(\textit{model-to-text transformation}), hingga menghasilkan produk aplikasi yang siap dijalankan.
+
+%-----------------------------------------------------------------------------%
+\section{Teknologi Deployment}
+\label{sec:teknologiDeployment}
+%-----------------------------------------------------------------------------%
+\textit{Deployment} adalah fase kritis dalam \textit{software development lifecycle} (SDLC) di mana aplikasi yang telah dibangun dipindahkan ke lingkungan operasional agar dapat diakses oleh pengguna akhir \citep{bass2015devops}. Dalam era komputasi \textit{cloud} modern, teknologi \textit{deployment} telah berevolusi dari konfigurasi manual yang lambat dan rentan kesalahan menjadi otomatisasi penuh yang menjamin konsistensi dan kecepatan infrastruktur. Bagian ini akan membahas teknologi dan konsep dasar yang digunakan untuk mewujudkan otomatisasi infrastruktur tersebut, yang menjadi fondasi bagi penelitian ini.
+
+\subsection{\textit{Infrastructure-as-Code (IaC)} dan Terraform}
+\label{subsec:infrastructureAsCode}
+%-----------------------------------------------------------------------------
+
+\textit{Infrastructure-as-Code} (IaC) adalah praktik mengelola dan menyediakan infrastruktur komputasi melalui definisi yang dapat dibaca mesin, bukan melalui konfigurasi perangkat keras secara fisik atau \textit{tools} konfigurasi interaktif \citep{morris2020infrastructure}. Pendekatan ini memungkinkan proses \textit{deployment} infrastruktur menjadi lebih cepat, konsisten, dan dapat diulang.
+
+\texttt{Terraform} adalah salah satu \textit{tool} IaC \textit{open-source} yang dikembangkan oleh HashiCorp. \textit{Tool} ini memungkinkan \textit{developer} untuk mendefinisikan infrastruktur \textit{cloud} dan \textit{on-premise} dalam bentuk kode menggunakan bahasa konfigurasi deklaratif yang disebut HashiCorp Configuration Language (HCL). Dalam konteks penelitian sebelumnya \citep{rikza:2025}, \texttt{Terraform} digunakan untuk mengotomatiskan proses \textit{provisioning} \textit{Virtual Machine} (VM), jaringan, dan komponen infrastruktur lainnya di AWS, yang menjadi fondasi bagi \textit{deployment} aplikasi.
+
+%-----------------------------------------------------------------------------%
+\subsection{Nginx sebagai Reverse Proxy}
+\label{subsec:nginx}
+%-----------------------------------------------------------------------------%
+
+\texttt{Nginx} adalah sebuah server \textit{web} yang juga dapat berfungsi sebagai \textit{reverse proxy}, \textit{load balancer}, dan \textit{HTTP cache} \citep{nginx2021}. Dalam konteks penelitian ini, \texttt{Nginx} digunakan sebagai \textit{reverse proxy} yang berada di depan aplikasi \textit{web}. Sebagai \textit{reverse proxy}, \texttt{Nginx} menerima \textit{request} dari klien dan meneruskannya ke server aplikasi.
+
+Salah satu fitur utama yang dimanfaatkan adalah \textit{proxy caching}. Ketika fitur ini diaktifkan, \texttt{Nginx} dapat menyimpan salinan respons dari server aplikasi. Jika \textit{request} yang sama datang kembali, \texttt{Nginx} dapat langsung memberikan respons dari \textit{cache} tanpa perlu meneruskan \textit{request} ke server aplikasi. Mekanisme ini sangat efektif untuk mengurangi beban pada server aplikasi dan \textit{database}, serta mempercepat waktu respons untuk konten yang jarang berubah. Konfigurasi \textit{caching} pada \texttt{Nginx} dilakukan melalui direktif seperti \texttt{proxy\_cache\_path} untuk mendefinisikan area \textit{cache} dan \texttt{proxy\_cache} untuk mengaktifkannya pada level \textit{server block} atau \textit{location}.
+
+%-----------------------------------------------------------------------------%
+\section{Teknik Optimisasi}
+\label{sec:teknikOptimisasi}
+%-----------------------------------------------------------------------------%
+Optimisasi kinerja sistem adalah serangkaian upaya sistematis untuk meningkatkan efisiensi operasional aplikasi, mengurangi latensi respons, dan memaksimalkan \textit{throughput} dengan sumber daya yang terbatas \citep{gregg2020systems}. Dalam konteks aplikasi berbasis \textit{web}, strategi optimisasi tidak hanya terpaku pada perbaikan algoritma kode, tetapi juga mencakup konfigurasi infrastruktur dan manajemen aliran data. Bagian ini akan menguraikan konsep-konsep kunci yang digunakan dalam strategi optimisasi penelitian ini, meliputi mekanisme \textit{caching}, metrik evaluasi kinerja seperti APDEX, hingga metode analisis statistik untuk memvalidasi efektivitas optimisasi.
+
+\subsection{\textit{Cache}}
+\label{subsec:cache}
+%-----------------------------------------------------------------------------%
+
+\textit{Cache} adalah komponen penyimpanan berkecepatan tinggi yang menyimpan salinan data yang sering diakses untuk mempercepat waktu akses di masa mendatang \citep{tanenbaum2007modern}. Konsep \textit{caching} telah menjadi teknik fundamental dalam arsitektur komputer modern, mulai dari \textit{CPU cache} hingga \textit{web cache}. Prinsip dari \textit{caching} adalah untuk menyimpan data yang berkemungkinan besar perlu diakses kembali dalam lokasi yang dapat diakses dengan lebih cepat \citep{silberschatz2018operating}.
+
+Dalam konteks aplikasi \textit{web}, \textit{caching} dapat diterapkan secara hierarkis pada berbagai level arsitektur untuk mendistribusikan beban trafik \citep{kurose2021computer}:
+\begin{itemize}
+    \item \textbf{\textit{Browser Cache}}: Menyimpan \textit{resource} statis (HTML, CSS, JavaScript, gambar) di sisi klien untuk mengurangi permintaan ke jaringan.
+    \item \textbf{CDN (Content Delivery Network)}: Mendistribusikan konten ke server-server yang tersebar secara geografis untuk mengurangi latensi bagi pengguna yang jauh dari server asal.
+    \item \textbf{\textit{Reverse Proxy Cache}}: Menyimpan respons dari server aplikasi di lapisan \textit{proxy} (seperti Nginx) untuk mengurangi beban pemrosesan pada server \textit{backend}.
+    \item \textbf{\textit{Application Cache}}: \textit{Caching} yang terintegrasi langsung dalam kode aplikasi. Salah satu implementasi populer dari konsep ini adalah abstraksi \textit{cache} pada \textbf{Spring Framework} \citep{springcache}. Spring menyediakan mekanisme deklaratif berbasis anotasi:
+    \begin{itemize}
+        \item \texttt{@Cacheable}: Untuk menyimpan hasil metode ke dalam \textit{cache}.
+        \item \texttt{@CachePut}: Untuk memperbarui isi \textit{cache} tanpa mengganggu eksekusi metode.
+        \item \texttt{@CacheEvict}: Untuk menghapus data dari \textit{cache} (invalidasi).
+    \end{itemize}
+    Pendekatan ini menawarkan fleksibilitas tinggi karena dapat berinteraksi langsung dengan logika bisnis internal aplikasi.
+    \item \textbf{\textit{Database Query Cache}}: Menyimpan hasil \textit{query} \textit{database} untuk menghindari eksekusi ulang \textit{query} yang mahal.
+\end{itemize}
+
+Efektivitas \textit{caching} sangat bergantung pada karakteristik akses data. Penelitian oleh \cite{data2017optimizing} menunjukkan bahwa untuk arsitektur server web yang menggunakan \textit{reverse proxy caching}, waktu pemuatan halaman dapat berkurang hingga 96\% dan beban CPU dapat dihemat secara signifikan. Namun, implementasi \textit{caching} juga memberikan tantangan tersendiri, terutama terkait \textit{cache invalidation strategy} untuk memastikan bahwa data yang disajikan kepada pengguna tetap konsisten dengan sumber kebenaran (\textit{source of truth}) di \textit{database} \citep{kleppmann2017designing}.
+
+%-----------------------------------------------------------------------------%
+\subsection{Nginx Reverse Proxy Caching}
+\label{subsec:nginxReverseProxyCaching}
+%-----------------------------------------------------------------------------%
+
+\textit{Reverse proxy caching} adalah teknik \textit{caching} yang diimplementasikan pada lapisan \textit{reverse proxy}, yaitu server yang berada di antara klien dan server aplikasi \citep{nginx2021}. \texttt{Nginx}, sebagai salah satu \textit{web server} dan \textit{reverse proxy} yang paling populer, menyediakan fitur \textit{proxy caching} yang sangat efisien dan dapat dikonfigurasi dengan fleksibel.
+
+Mekanisme kerja \texttt{Nginx} \textit{proxy caching} adalah sebagai berikut \citep{allspaw2016art}:
+\begin{enumerate}
+    \item Ketika \textit{request} pertama kali datang, \texttt{Nginx} meneruskannya ke server \textit{backend}.
+    \item Respons dari server \textit{backend} disimpan di \textit{cache} berdasarkan \textit{cache key} yang ditentukan (biasanya kombinasi dari URI dan kueri parameter).
+    \item Untuk \textit{request} berikutnya dengan \textit{cache key} yang sama, \texttt{Nginx} langsung memberikan respons dari \textit{cache} tanpa perlu meneruskan \textit{request} ke server \textit{backend}.
+    \item Status \textit{cache} (\texttt{HIT}, \texttt{MISS}, \texttt{EXPIRED}, dll.) dapat ditambahkan ke \textit{response header} untuk keperluan \textit{monitoring} dan \textit{debugging}.
+\end{enumerate}
+
+Konfigurasi \textit{caching} pada \texttt{Nginx} melibatkan beberapa direktif utama \citep{nginx2021}:
+\begin{itemize}
+    \item \texttt{proxy\_cache}: Mengaktifkan \textit{caching} dan menentukan \textit{cache zone} yang akan digunakan.
+    \item \texttt{proxy\_cache\_path}: Mendefinisikan lokasi penyimpanan \textit{cache}, ukuran maksimal, dan parameter lainnya.
+    \item \texttt{proxy\_cache\_valid}: Menentukan durasi \textit{cache} berdasarkan \textit{HTTP status code}.
+    \item \texttt{proxy\_cache\_key}: Mendefinisikan \textit{key} yang digunakan untuk mengidentifikasi \textit{cache entry}.
+    \item \texttt{proxy\_cache\_bypass} dan \texttt{proxy\_no\_cache}: Mengontrol kondisi kapan \textit{cache} di-\textit{bypass} atau tidak disimpan.
+\end{itemize}
+
+Penelitian oleh \cite{wang2017survey} menunjukkan bahwa \textit{reverse proxy caching} sangat efektif dalam mengurangi beban pada server aplikasi, terutama untuk konten yang bersifat statis atau semi-dinamis dengan tingkat perubahan yang rendah. Pendekatan ini juga memiliki keunggulan karena bersifat transparan terhadap aplikasi, sehingga tidak memerlukan modifikasi kode aplikasi.
+
+%-----------------------------------------------------------------------------%
+\subsection{Strategi Invalidasi \textit{Cache}}
+\label{subsec:strategiInvalidasiCache}
+%-----------------------------------------------------------------------------%
+\textit{Cache invalidation} adalah proses menghapus atau memperbarui entri \textit{cache} yang sudah tidak valid agar data yang disajikan kepada pengguna tetap konsisten dengan sumber aslinya. Terdapat beberapa strategi umum yang digunakan untuk menangani invalidasi \textit{cache} \citep{kleppmann2017designing}:
+
+\begin{enumerate}
+    \item \textbf{Time-based Expiration (TTL)}: Menentukan batas waktu kedaluwarsa (\textit{Time-to-Live}) untuk setiap entri \textit{cache}. Setelah waktu tersebut habis, data dianggap usang (\textit{stale}) dan akan diambil ulang dari sumbernya. Strategi ini mudah diimplementasikan namun memiliki kelemahan yaitu adanya \textit{window of staleness} di mana pengguna mungkin melihat data lama sebelum TTL habis.
+    
+    \item \textbf{Event-based Invalidation (Purge)}: Menghapus entri \textit{cache} secara eksplisit ketika terjadi perubahan data di sisi aplikasi. Strategi ini menjamin konsistensi yang kuat, tetapi kompleksitas implementasinya tinggi karena aplikasi harus secara proaktif memberi sinyal ke sistem \textit{cache}.
+    
+    \item \textbf{Versioning (Cache Busting)}: Mengubah identitas \textit{resource} (biasanya melalui URL atau nama file) setiap kali kontennya berubah. Dengan teknik ini, setiap versi konten dianggap sebagai \textit{resource} baru yang unik, sehingga masalah \textit{stale cache} dapat dihindari sepenuhnya. Teknik ini sering disebut sebagai \textit{immutable infrastructure} untuk konten statis dan menjadi dasar dari metode \textit{cache breaking} yang efisien.
+\end{enumerate}
+
+%-----------------------------------------------------------------------------%
+\subsection{Metrik Kinerja: Application Performance Index (Apdex)}
+\label{subsec:apdex}
+%-----------------------------------------------------------------------------%
+
+\textit{Application Performance Index} (APDEX) adalah standar industri yang dikembangkan oleh Apdex Alliance untuk mengukur kepuasan pengguna terhadap performa aplikasi \citep{apdex2011technical}. Berbeda dengan metrik teknis seperti waktu respons rata-rata atau \textit{throughput}, APDEX dirancang untuk menerjemahkan data performa teknis menjadi skor yang mudah dipahami dan mencerminkan pengalaman pengguna secara langsung.
+
+APDEX mengklasifikasikan respons aplikasi ke dalam tiga kategori berdasarkan waktu respons \citep{apdex2011technical}:
+\begin{itemize}
+    \item \textbf{Satisfied (S)}: Waktu respons $\leq$ $T_{target}$, di mana $T_{target}$ adalah \textit{threshold} waktu respons yang ditargetkan. Pengguna puas dengan performa.
+    \item \textbf{Tolerating (T)}: Waktu respons antara $T_{target}$ dan $4T_{target}$. Pengguna masih dapat mentolerir, namun mulai merasa lambat.
+    \item \textbf{Frustrated (F)}: Waktu respons $>$ $4T_{target}$. Pengguna merasa sangat tidak puas dengan performa.
+\end{itemize}
+
+Skor APDEX dihitung menggunakan formula berikut:
+\[
+\text{APDEX} = \frac{Satisfied_{count} + \frac{Tolerating_{count}}{2}}{Total Requests}
+\]
+
+Skor APDEX berkisar dari 0 hingga 1, dengan interpretasi sebagai berikut:
+\begin{itemize}
+    \item 0.94 - 1.00: \textit{Excellent}
+    \item 0.85 - 0.93: \textit{Good}
+    \item 0.70 - 0.84: \textit{Fair}
+    \item 0.50 - 0.69: \textit{Poor}
+    \item 0.00 - 0.49: \textit{Unacceptable}
+\end{itemize}
+
+Dalam konteks penelitian ini, APDEX digunakan sebagai metrik utama untuk mengevaluasi dampak implementasi \textit{caching} terhadap pengalaman pengguna. Penggunaan APDEX memungkinkan analisis yang lebih holistik dibandingkan hanya mengukur waktu respons rata-rata, karena APDEX juga mempertimbangkan distribusi waktu respons dan \textit{threshold} kepuasan pengguna \citep{podolskiy2018performance}.
+
+%-----------------------------------------------------------------------------%
+\subsection{Coefficient of Variation (CV)}
+\label{subsec:coefficientOfVariation}
+%-----------------------------------------------------------------------------%
+
+\textit{Coefficient of Variation} (CV) adalah ukuran statistik yang digunakan untuk mengevaluasi variabilitas atau dispersi dari distribusi data relatif terhadap rata-ratanya \citep{jain1991art}. Dalam konteks analisis kinerja sistem komputer, CV sering digunakan sebagai indikator stabilitas dan prediktabilitas waktu respons.
+
+Secara matematis, CV didefinisikan sebagai rasio antara standar deviasi ($\sigma$) dan rata-rata ($\mu$) dari sebuah populasi data:
+
+\begin{equation}
+    CV = \frac{\sigma}{\mu}
+    \label{eq:cv}
+\end{equation}
+
+Nilai CV memberikan wawasan penting mengenai karakteristik distribusi waktu respons sistem \citep{gregg2020systems}:
+\begin{itemize}
+    \item \textbf{CV $\approx$ 0}: Menunjukkan variabilitas yang sangat rendah. Waktu respons sangat konsisten dan deterministik. Kondisi ini ideal untuk sistem yang membutuhkan prediktabilitas tinggi.
+    \item \textbf{CV $\approx$ 1}: Menunjukkan variabilitas yang setara dengan distribusi eksponensial (seperti pada proses memori-less dalam model antrian M/M/1). Ini adalah karakteristik umum dari sistem antrian sederhana dengan kedatangan acak.
+    \item \textbf{CV $>$ 1}: Menunjukkan variabilitas tinggi atau \textit{high jitter}. Kondisi ini sering dikaitkan dengan distribusi \textit{heavy-tailed} atau \textit{long-tailed}, di mana sebagian kecil \textit{request} mengalami latensi yang sangat tinggi (\textit{outliers}). Variabilitas tinggi ini sangat merugikan bagi pengalaman pengguna karena membuat performa aplikasi terasa tidak stabil.
+\end{itemize}
+
+Dalam penelitian ini, metrik CV digunakan untuk membandingkan stabilitas performa sistem antara skenario tanpa \textit{cache} dan dengan \textit{cache}, terutama untuk mengidentifikasi apakah penerapan \textit{caching} berhasil meredam fluktuasi performa di bawah beban tinggi.
+
+
+%-----------------------------------------------------------------------------%
+\subsection{Uji Hipotesis Non-Parametrik (Wilcoxon Signed-Rank Test)}
+\label{subsec:wilcoxonSignedRankTest}
+%-----------------------------------------------------------------------------%
+
+\textit{Wilcoxon Signed-Rank Test} adalah metode uji hipotesis non-parametrik yang digunakan untuk membandingkan dua sampel yang berpasangan (\textit{paired samples}) \citep{wilcoxon1945individual}. Uji ini merupakan alternatif dari \textit{Paired Sample T-Test} yang dapat digunakan ketika asumsi normalitas data tidak terpenuhi.
+
+Berbeda dengan T-Test yang membandingkan nilai rata-rata (\textit{mean}), Wilcoxon bekerja dengan membandingkan peringkat (\textit{rank}) dari selisih antara pasangan data. Hal ini menjadikan uji Wilcoxon lebih \textit{robust} atau tahan terhadap \textit{outlier} yang sering muncul pada data pengukuran performa sistem komputer \citep{jain1991art, wohlin2012experimentation}.
+
+Dalam konteks penelitian dengan ukuran sampel yang kecil ($N < 30$), di mana metode parametrik mungkin kehilangan validitasnya, Wilcoxon memberikan cara yang andal untuk menentukan apakah terdapat perbedaan yang signifikan secara statistik antara dua kondisi eksperimen (misalnya sebelum dan sesudah optimisasi).
+
+%-----------------------------------------------------------------------------%
+\subsection{Pengujian Skalabilitas (\textit{Scalability Testing})}
+\label{subsec:scalabilityTesting}
+%-----------------------------------------------------------------------------%
+
+\textit{Scalability testing} adalah salah satu jenis pengujian performa non-fungsional yang krusial untuk mengevaluasi sistem \citep{chen2006stas}. Tujuannya adalah untuk memastikan bahwa sebuah aplikasi mampu beradaptasi dan menangani peningkatan kebutuhan bisnis, baik dari segi volume pengguna maupun volume data \citep{yang2021scalability}. Secara umum, skalabilitas didefinisikan sebagai kemampuan sistem untuk mempertahankan kinerjanya ketika ukuran ensambel sistem ditingkatkan \citep{chen2006stas}.
+
+Dalam konteks aplikasi modern yang menangani data yang terus bertambah secara eksponensial, definisi skalabilitas menjadi lebih spesifik, yaitu kemampuan sistem untuk beradaptasi dengan jumlah data yang terus meningkat tanpa mengalami penurunan performa \citep{yang2021scalability}. Oleh karena itu, pengujian skalabilitas menjadi cara yang andal untuk mengevaluasi sebuah sistem.
+
+Metrik skalabilitas secara ekstensif telah dipelajari untuk menjelaskan bagaimana dua variabel utama, yaitu \textbf{ukuran sistem (\textit{system size})} dan \textbf{ukuran masalah (\textit{problem size})}, memengaruhi performa \citep{chen2006stas}.
+\begin{enumerate}
+    \item \textbf{Ukuran Sistem}: Mengacu pada sumber daya komputasi. Peningkatan dapat dilakukan dengan cara \textit{scale up} (meningkatkan kekuatan satu komputer, seperti CPU yang lebih cepat atau RAM yang lebih besar) atau \textit{scale out} (menambah lebih banyak node/server ke dalam sistem) \citep{yang2021scalability}.
+    \item \textbf{Ukuran Masalah}: Mengacu pada \textit{workload} atau beban kerja yang harus diproses oleh sistem. Sebuah kombinasi algoritma-mesin dianggap \textit{scalable} jika performanya dapat tetap konstan dengan meningkatnya jumlah prosesor, asalkan ukuran masalah juga dapat ditingkatkan secara proporsional \citep{chen2006stas}. Dalam banyak aplikasi, parameter \textit{workload} ini direpresentasikan oleh variabel konkret, misalnya, ukuran matriks $N$ pada perkalian matriks. Dalam konteks penelitian ini, ukuran masalah direpresentasikan oleh \textbf{jumlah \textit{records}} dalam \textit{database}.
+\end{enumerate}
+
+Metodologi pengujian skalabilitas yang umum dilakukan adalah dengan melakukan pengukuran performa secara bertahap. Pengujian dimulai dari ukuran set yang kecil, kemudian digandakan atau ditingkatkan secara progresif pada setiap iterasi berikutnya hingga batas maksimum tercapai \citep{chen2006stas}. Pendekatan ini memvalidasi metodologi eksperimen yang digunakan dalam penelitian ini, di mana pengujian dilakukan pada serangkaian ukuran \textit{payload} yang meningkat secara eksponensial (dari 10 hingga 32.000 \textit{records}) untuk mengukur bagaimana sistem merespons terhadap peningkatan \textit{workload}.
+
+%-----------------------------------------------------------------------------%
+\subsection{Karakteristik Beban Kerja Aplikasi Web}
+\label{subsec:karakteristikBebanKerja}
+%-----------------------------------------------------------------------------%
+Untuk merancang strategi optimisasi yang efektif, sangat penting untuk memahami karakteristik beban kerja (\textit{workload}) dari aplikasi target. Secara umum, beban kerja aplikasi \textit{web} dapat diklasifikasikan ke dalam dua kategori utama berdasarkan sumber daya yang menjadi pembatas utama (\textit{bottleneck}) \citep{tanenbaum2007modern}:
+
+\begin{enumerate}
+    \item \textbf{I/O-bound Workload}: Tipe beban kerja di mana performa sistem dibatasi oleh kecepatan operasi \textit{Input/Output}, seperti membaca data dari \textit{disk} atau mentransfer data melalui jaringan. Pada kondisi ini, CPU sering kali dalam keadaan \textit{idle} menunggu data tersedia. Aplikasi CRUD (\textit{Create, Read, Update, Delete}) umumnya bersifat I/O-bound karena didominasi oleh operasi \textit{database fetching}.
+    \item \textbf{CPU-bound Workload}: Tipe beban kerja di mana performa sistem dibatasi oleh kecepatan pemrosesan CPU. Hal ini terjadi ketika aplikasi melakukan komputasi kompleks, seperti enkripsi, kompresi, atau kalkulasi matematis intensif. Peningkatan performa pada skenario ini hanya dapat dicapai dengan meningkatkan kekuatan pemrosesan atau efisiensi algoritma.
+\end{enumerate}
+
+%-----------------------------------------------------------------------------%
+\subsection{Teori Antrian dan Analisis Bottleneck}
+\label{subsec:teoriAntrian}
+%-----------------------------------------------------------------------------%
+Dalam analisis kinerja sistem komputer, hubungan antara \textit{load} dan \textit{response time} sering kali tidak bersifat linear. Fenomena ini dijelaskan melalui \textit{Teori Antrian} (\textit{Queuing Theory}), yang memodelkan bagaimana \textit{requests} berperilaku saat menunggu sumber daya sistem yang terbatas, seperti CPU atau I/O disk \citep{jain1991art}.
+
+Salah satu konsep fundamental dalam teori antrian untuk sistem komputer adalah model M/M/1 atau variannya. Model M/M/1 menggunakan notasi Kendall untuk mendeskripsikan karakteristik sistem antrian \textbf{sebagai berikut}:
+\begin{itemize}
+    \item \textbf{M (Markovian/Memoryless) pertama}: Menunjukkan bahwa kedatangan permintaan bersifat acak dan mengikuti distribusi Poisson. Ini merepresentasikan pola trafik web nyata saat pengguna datang tanpa jadwal yang deterministik.
+    \item \textbf{M (Markovian) kedua}: Menunjukkan bahwa \textit{service time} bersifat acak dengan distribusi eksponensial. Hal ini sesuai dengan karakteristik pemrosesan aplikasi yang bervariasi tergantung kompleksitas logika bisnis setiap \textit{request}.
+    \item \textbf{1 (Single Server)}: Menunjukkan bahwa antrian dilayani oleh satu entitas pemrosesan utama (dalam hal ini, diasumsikan sebagai proses aplikasi monolitik atau CPU \textit{core} yang menjadi \textit{bottleneck}).
+\end{itemize}
+
+Berdasarkan model ini, hubungan antara utilisasi dan waktu respons dapat dinyatakan secara sederhana sebagai:
+
+\begin{equation}
+    R = \frac{S}{1 - \rho}
+    \label{eq:queuing_response_time}
+\end{equation}
+
+Dengan $R$ adalah waktu respons, $S$ adalah \textit{service time}, dan $\rho$ adalah utilisasi sistem. Persamaan \ref{eq:queuing_response_time} menunjukkan bahwa ketika utilisasi sistem ($\rho$) mendekati 100\% (atau 1.0), waktu respons ($R$) akan meningkat secara asimtotik menuju tak hingga. Fenomena ini dikenal sebagai titik jenuh (\textit{saturation point}).
+
+Menurut \cite{gregg2020systems}, kurva kinerja sistem memiliki titik belok kritis yang disebut sebagai \textit{knee point}.
+\begin{enumerate}
+    \item \textbf{Sebelum \textit{knee point}:} Waktu respons relatif stabil dan meningkat secara linear seiring penambahan beban.
+    \item \textbf{Setelah \textit{knee point}:} Sistem memasuki fase saturasi di mana peningkatan beban sekecil apa pun akan menyebabkan lonjakan waktu respons yang eksponensial. Hal ini terjadi karena waktu respons didominasi oleh waktu tunggu dalam antrian (\textit{queueing delay}), bukan waktu pemrosesan aktual.
+\end{enumerate}
+
+Dalam konteks aplikasi \textit{web} monolitik, \textit{bottleneck} pada CPU dapat menyebabkan \textit{request} menumpuk dalam antrian eksekusi. Strategi optimisasi seperti \textit{caching} bekerja dengan cara \textit{bypassing} antrian ini sepenuhnya, sehingga sistem dapat beroperasi jauh di bawah titik jenuhnya dan menghilangkan komponen waktu tunggu antrian yang mendominasi latensi \citep{gregg2020systems}.
+
+%-----------------------------------------------------------------------------%
+\subsection{Model Kompleksitas Empiris (Power Law)}
+\label{subsec:powerLaw}
+%-----------------------------------------------------------------------------%
+Selain Teori Antrian, analisis kinerja sistem terdistribusi sering menggunakan pemodelan regresi \textit{Power Law} untuk menentukan karakteristik skalabilitas sistem secara empiris. Model ini digunakan untuk mengestimasi kompleksitas komputasi ($Big-O$) dari suatu sistem \textit{black-box} berdasarkan data observasi \citep{jain1991art}.
+
+Hubungan antara ukuran input ($n$, atau \textit{payload}) dan waktu respons ($T$) dimodelkan dalam persamaan:
+
+\begin{equation}
+    T(n) = c \cdot n^b
+    \label{eq:power_law}
+\end{equation}
+
+Dengan $c$ adalah konstanta skala dan $b$ adalah eksponen kompleksitas. Nilai eksponen $b$ memberikan indikasi langsung mengenai kelas kompleksitas algoritma atau sistem:
+\begin{itemize}
+    \item $b \approx 0$: Mengindikasikan kompleksitas konstan ($O\left(1\right)$), karakteristik ideal dari sistem dengan \textit{caching} yang efektif.
+    \item $b \approx 1$: Mengindikasikan kompleksitas linear ($O\left(n\right)$), umum terjadi pada operasi I/O atau transfer data.
+    \item $b > 1$: Mengindikasikan kompleksitas polinomial (misalnya $O\left(n^2\right)$)\citep{gregg2020systems}.
+\end{itemize}
+
+%-----------------------------------------------------------------------------%
+\section{Penelitian Terkait}
+\label{sec:penelitianTerkait}
+%-----------------------------------------------------------------------------%
+Untuk memposisikan kontribusi penelitian ini secara tepat, diperlukan tinjauan terhadap karya-karya sebelumnya yang relevan dengan topik otomatisasi infrastruktur dan optimisasi kinerja dalam konteks \textit{Software Product Line}. Melalui analisis kritis terhadap penelitian-penelitian ini, akan diidentifikasi kesenjangan yang menjadi motivasi utama dari tesis ini.
+
+\subsection{Translasi NFR Performa ke Spesifikasi VM}
+\label{subsec:translasiNFRPerforma}
+%-----------------------------------------------------------------------------%
+
+Penelitian yang dilakukan oleh \cite{saviero:2024} berfokus pada pemetaan kebutuhan non-fungsional (NFR) menjadi spesifikasi infrastruktur (\textit{Virtual Machine}). Salah satu temuan krusial dari penelitian ini adalah identifikasi bahwa peningkatan spesifikasi VM (\textit{vertical scaling}) mengalami \textit{diminishing returns}. 
+
+Melalui eksperimennya, \cite{saviero:2024} menemukan bahwa \textit{bottleneck} utama pada performa aplikasi PRICES-IDE bukanlah kurangnya sumber daya komputasi, melainkan cara aplikasi menangani pengambilan data dalam jumlah besar (\textit{fetching large datasets}). Sebagai solusi, Jehian menyarankan implementasi \textit{pagination} pada level kode aplikasi untuk membatasi jumlah data yang diambil per \textit{request}. Temuan ini menjadi landasan penting bagi penelitian penulis untuk mencari strategi optimisasi yang dapat menangani masalah beban data tersebut tanpa harus bergantung sepenuhnya pada spesifikasi VM yang besar.
+
+%-----------------------------------------------------------------------------%
+\subsection{Otomatisasi Deployment Aplikasi Web pada Cloud}
+\label{subsec:otomatisasiDeploymentAplikasiWebPadaCloud}
+%-----------------------------------------------------------------------------%
+Tantangan dalam fase \textit{deployment} produk SPL yang seringkali repetitif dan rentan kesalahan manusia dijawab oleh penelitian \cite{rikza:2025}. Penelitian ini berfokus pada pengembangan mekanisme \textit{deployment} yang sepenuhnya otomatis dan terintegrasi ke dalam lingkungan pengembangan PRICES-IDE.
+
+Pendekatan yang digunakan memanfaatkan paradigma \textit{Infrastructure-as-Code} (IaC) dengan menggunakan \textit{Terraform} untuk \textit{provisioning} sumber daya dan skrip \textit{bash} untuk konfigurasi server. \cite{rikza:2025} berhasil menciptakan sebuah alur kerja di mana pengguna PRICES-IDE dapat melakukan \textit{deployment} varian produk ke berbagai target lingkungan, baik \textit{on-premise} maupun \textit{cloud} (AWS dan GCP), melalui antarmuka \textit{wizard} tanpa perlu berinteraksi langsung dengan konsol penyedia layanan. Penelitian ini menjadi fondasi teknis bagi penelitian penulis, di mana penulis memperluas skrip \textit{deployment} otomatis yang telah dihasilkan dengan menambahkan lapisan optimisasi performa berupa konfigurasi \textit{reverse proxy caching} yang sebelumnya belum tercakup.
+
+%-----------------------------------------------------------------------------%
+\subsection{Optimisasi Performa Aplikasi Web dengan Nginx Caching}
+\label{subsec:optimisasiPerformaAplikasiWebDenganNginxCaching}
+%-----------------------------------------------------------------------------%
+
+Penelitian yang dilakukan oleh \cite{data2017optimizing} berfokus pada strategi optimisasi untuk server berspesifikasi rendah menggunakan Nginx sebagai \textit{reverse proxy caching}. Studi ini dilatar-belakangi oleh keterbatasan sumber daya pada lingkungan \textit{startup} yang sering kali menggunakan server dengan kapasitas terbatas (1 CPU, 512MB RAM).
+
+Dalam eksperimennya, \cite{data2017optimizing} membandingkan kinerja server berbasis LAMP (\textit{Linux, Apache, MySQL, PHP}) murni dengan arsitektur yang menambahkan Nginx sebagai lapisan \textit{caching} di depannya. Hasil penelitian menunjukkan dampak yang sangat signifikan:
+\begin{itemize}
+    \item \textbf{Pengurangan Waktu \textit{Page Load}:} Waktu untuk \textit{page load} berkurang hingga 96\%, dari 112 detik menjadi hanya 4,44 detik pada beban koneksi tertentu.
+    \item \textbf{Efisiensi Sumber Daya:} Penggunaan CPU berkurang drastis hingga 99\%, sementara penggunaan memori dapat dihemat hingga 28\%.
+\end{itemize}
+
+Penelitian ini menjadi landasan empiris yang kuat bahwa \textit{caching} di level \textit{reverse proxy} adalah solusi yang sangat efektif untuk mengatasi keterbatasan \textit{hardware}. Relevansi penelitian ini dengan tugas akhir penulis terletak pada penggunaan teknologi Nginx sebagai solusi optimisasi. Namun, perbedaannya terletak pada metode penerapan dan konteks aplikasi; \cite{data2017optimizing} menerapkan konfigurasi secara manual pada arsitektur LAMP/WordPress, sedangkan penelitian ini mengintegrasikan konfigurasi tersebut secara otomatis ke dalam alur \textit{deployment} PRICES-IDE untuk aplikasi berbasis Java.
